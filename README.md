@@ -18,24 +18,22 @@ A 100% free, privacy-first AI study and productivity assistant built with the **
 ## 🚀 Quick Start
 
 ### 1. Prerequisites
-- **Python 3.10+**
-- **[Ollama](https://ollama.com)** installed and running locally with `llama3.2`:
-  ```bash
-  ollama pull llama3.2
-
-Step 1: Install Prerequisites on the Other Laptop
 
 Make sure the target laptop has these two free tools installed first:
 1. Python 3.10+ (from python.org — on Windows, remember to check "Add Python to PATH" during setup).
-2. Ollama (from ollama.com), then open a terminal on that laptop and download the model:bash
+
+2. Ollama (from ollama.com), then open a terminal on that laptop and download the model:
+
 ollama pull llama3.2
+
 Use code with caution.
+
 (Optional: Install Git if you want to use git clone, or simply click Code > Download ZIP on your GitHub page if Git isn't installed on that PC.)
 
 Step 2: Clone Your Repository
 
 Open a terminal (PowerShell, Command Prompt, or Mac Terminal) in the folder where you want the project, and run:
-bash
+
 git clone https://github.com
 cd Local-AI-Study-Exam-Studio
 Use code with caution.
@@ -43,23 +41,33 @@ Use code with caution.
 Step 3: Set Up the Virtual Environment & Install Packages
 
 Create a clean virtual environment inside the cloned folder and install everything from your requirements.txt:
-• On Windows (PowerShell / CMD):powershell
+
+• On Windows (PowerShell / CMD):
+
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements.txt
+
 Use code with caution.
-• On Mac / Linux:bash
+
+• On Mac / Linux:
+
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+
 Use code with caution.
 
 Step 4: Launch the App
 
 Make sure Ollama is running in the background, then start either interface:
-• Browser UI (Recommended):bash
+
+• Browser UI (Recommended):
+
 python -m streamlit run app.py
 Use code with caution.
-• Terminal CLI Mode:bash
+
+• Terminal CLI Mode:
+
 python agent.py
 Use code with caution.
