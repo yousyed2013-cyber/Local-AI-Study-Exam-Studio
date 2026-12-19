@@ -56,6 +56,24 @@ def windows_ocr(image_path: str) -> str:
     completed = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True)
     return completed.stdout.strip()
 
+def unix_ocr(image_path: str) -> str:
+    """Uses native Tesseract CLI on Linux/macOS to extract text (English + Arabic if installed)."""
+    if not shutil.which("tesseract"):
+        return (
+            "Tesseract OCR is not installed on this system. "
+            "Install it with: sudo pacman -S tesseract tesseract-data-eng tesseract-data-ara (Arch/Omarchy), "
+            "sudo apt install tesseract-ocr (Ubuntu/Debian), or brew install tesseract (macOS)."
+        )
+    for lang in ("eng+ara", "eng"):
+        completed = subprocess.run(
+            ["tesseract", image_path, "stdout", "-l", lang],
+            capture_output=True,
+            text=True
+        )
+        if completed.returncode == 0:
+            return completed.stdout.strip()
+    return "Could not extract text from image with Tesseract."
+
 # --- Web, YouTube & Math Tools ---
 
 @tool
@@ -296,9 +314,10 @@ def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
             return f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows)
 
         elif ext in {".png", ".jpg", ".jpeg"}:
-            if platform.system() != "Windows":
-                return "Image OCR currently uses built-in Windows OCR (Windows 10/11 only)."
-            extracted = windows_ocr(filepath)
+            if platform.system() == "Windows":
+                extracted = windows_ocr(filepath)
+            else:
+                extracted = unix_ocr(filepath)
             if not extracted:
                 return "No readable text found in that image."
             return f"--- Text Extracted from Image ---\n{extracted}"
@@ -472,5 +491,5 @@ if __name__ == "__main__":
             print()
 
         except KeyboardInterrupt:
-            print("\nGoodbye! Remember to save your notes and organize your study files.")
+            print("\nGood luck with your studies and calligraphy!")
             break
