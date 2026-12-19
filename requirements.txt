@@ -1,0 +1,10 @@
+strands-agents[ollama]
+streamlit
+pypdf
+python-docx
+python-pptx
+openpyxl
+ddgs
+wikipedia
+sympy
+youtube-transcript-api

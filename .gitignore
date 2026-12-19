@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+chat_history/
+Modelfile
+.DS_Store
