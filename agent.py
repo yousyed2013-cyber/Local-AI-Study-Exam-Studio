@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import platform
 import subprocess
 from datetime import datetime
 from pypdf import PdfReader
@@ -104,7 +105,8 @@ def solve_math(expression: str) -> str:
             "sqrt": sp.sqrt, "sin": sp.sin, "cos": sp.cos, "log": sp.log
         }
         result = sp.sympify(expression, locals=local_dict)
-        return f"Exact Result: {result}"
+        latex_res = sp.latex(result)
+        return f"Exact Result: {result} (LaTeX: $${latex_res}$$)"
     except Exception as e:
         return f"Math evaluation error: {str(e)}"
 
@@ -186,6 +188,8 @@ def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
             return f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows)
 
         elif ext in {".png", ".jpg", ".jpeg"}:
+            if platform.system() != "Windows":
+                return "Image OCR currently uses built-in Windows OCR (Windows 10/11 only)."
             extracted = windows_ocr(filepath)
             if not extracted:
                 return "No readable text found in that image."
@@ -261,9 +265,12 @@ PERSONAS = {
 }
 
 BASE_TOOL_RULES = (
-    "\n\nTool Rules: Use read_study_file, search_in_pdf, list_study_files, save_notes, or organize_downloads "
-    "ONLY when the user mentions files or organizing Downloads. Use solve_math for exact calculations, "
-    "equations, derivatives, or integrals. Use get_youtube_transcript when given a YouTube URL."
+    "\n\nFormatting & Tool Rules:\n"
+    "- Whenever writing mathematical formulas, equations, fractions, integrals, exponents, or algebraic steps, "
+    "ALWAYS format them using LaTeX: use single dollar signs $...$ for inline math and double dollar signs $$...$$ on separate lines for display equations.\n"
+    "- Use read_study_file, search_in_pdf, list_study_files, save_notes, or organize_downloads ONLY when the user mentions files or organizing Downloads.\n"
+    "- Use solve_math for exact calculations, equations, derivatives, or integrals.\n"
+    "- Use get_youtube_transcript when given a YouTube URL."
 )
 
 TOOLS = [

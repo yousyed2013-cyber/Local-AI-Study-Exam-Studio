@@ -23,6 +23,12 @@ DEFAULT_GREETING = [
     {"role": "assistant", "content": "Hi! Pick a Study Persona on the left, upload a file, or try the **Flashcard & Quiz Studio** tab above!"}
 ]
 
+def format_latex(text: str) -> str:
+    """Converts \\[...\\] and \\(...\\) into $$...$$ and $...$ so Streamlit renders all math cleanly."""
+    text = re.sub(r"\\\[(.*?)\\\]", r"$$\1$$", text, flags=re.DOTALL)
+    text = re.sub(r"\\\((.*?)\\\)", r"$\1$", text, flags=re.DOTALL)
+    return text
+
 def get_session_path(session_id: str) -> str:
     return os.path.join(HISTORY_DIR, f"{session_id}.json")
 
@@ -72,28 +78,29 @@ def export_markdown(title: str, messages: list[dict]) -> str:
     return "\n".join(lines)
 
 def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
-    """Streams Strands async token events live into a Streamlit markdown placeholder."""
+    """Streams Strands async token events live into a Streamlit markdown placeholder with LaTeX formatting."""
     async def _run():
         full_reply = ""
         try:
             async for event in agent.stream_async(prompt):
                 if "data" in event:
                     full_reply += event["data"]
-                    placeholder.markdown(full_reply + "▌")
+                    placeholder.markdown(format_latex(full_reply) + "▌")
                 elif "current_tool_use" in event and event["current_tool_use"].get("name"):
                     tool_name = event["current_tool_use"]["name"]
-                    placeholder.markdown(full_reply + f"\n\n*⚙️ Running tool: `{tool_name}`...*")
+                    placeholder.markdown(format_latex(full_reply) + f"\n\n*⚙️ Running tool: `{tool_name}`...*")
         except MaxTokensReachedException:
             full_reply += "\n\n*(Reached max response length—type **continue** if you want the rest.)*"
-        placeholder.markdown(full_reply)
-        return full_reply
+        formatted = format_latex(full_reply)
+        placeholder.markdown(formatted)
+        return formatted
 
     return asyncio.run(_run())
 
 # --- Page Config ---
 st.set_page_config(page_title="Local AI Study Studio", page_icon="🎓", layout="wide")
 st.title("🎓 Local AI Study & Exam Studio")
-st.caption("Live Streaming • Study Personas • Interactive Flashcards & Quizzes • 100% Local Ollama")
+st.caption("Live Streaming • LaTeX Math • Study Personas • Flashcard Studio • 100% Local Ollama")
 
 # --- Initialize Session State ---
 if "persona" not in st.session_state:
@@ -136,7 +143,6 @@ with st.sidebar:
     )
     if chosen_persona != st.session_state.persona:
         st.session_state.persona = chosen_persona
-        # Rebuild agent with new persona while preserving recent chat memory
         old_msgs = list(st.session_state.agent.messages)
         st.session_state.agent = create_agent(persona_name=chosen_persona, silent_console=True)
         st.session_state.agent.messages = old_msgs
@@ -216,7 +222,7 @@ tab_chat, tab_flash = st.tabs(["💬 Live Study Chat", "🃏 Flashcard & Quiz St
 with tab_chat:
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            st.markdown(format_latex(msg["content"]))
 
     if user_prompt := st.chat_input("Ask a question, paste a YouTube link, or ask about a file..."):
         if st.session_state.session_title == "New Study Session":
@@ -265,7 +271,7 @@ with tab_flash:
         study_files = list_study_files()
         source_mode = st.radio("Source", ["Enter a Topic", "Use a File from Downloads"], horizontal=True)
         if source_mode == "Enter a Topic":
-            topic_input = st.text_input("Topic", placeholder="e.g., Cellular Respiration, Big-O Notation, French Revolution")
+            topic_input = st.text_input("Topic", placeholder="e.g., Cellular Respiration, Big-O Notation, Quadratic Equations")
         else:
             selected_file = st.selectbox("Select study file", study_files if study_files else ["No files found"])
             page_start = st.number_input("Start Page / Slide", min_value=1, value=1)
@@ -292,17 +298,15 @@ with tab_flash:
                     f"Material:\n{context_text[:3000]}"
                 )
                 raw_output = str(flash_agent(prompt))
-                # Parse Q: and A: pairs
                 pairs = re.findall(r"Q:\s*(.+?)\nA:\s*(.+?)(?=\nQ:|\Z)", raw_output, flags=re.DOTALL)
                 if pairs:
-                    st.session_state.flashcards = [{"q": q.strip(), "a": a.strip()} for q, a in pairs]
+                    st.session_state.flashcards = [{"q": format_latex(q.strip()), "a": format_latex(a.strip())} for q, a in pairs]
                     st.session_state.card_idx = 0
                     st.session_state.show_answer = False
                     st.success(f"Generated {len(st.session_state.flashcards)} flashcards!")
                 else:
                     st.warning("Could not parse cards cleanly—try again!")
 
-    # Interactive Flip-Card Viewer
     if st.session_state.flashcards:
         st.divider()
         cards = st.session_state.flashcards
