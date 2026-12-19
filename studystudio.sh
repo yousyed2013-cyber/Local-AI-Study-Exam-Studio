@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
 
-# Start Ollama in the background if not already running
+# Start Ollama if installed and not already running (supports systemd on Arch/Omarchy + background serve)
 if command -v ollama &> /dev/null && ! pgrep -x "ollama" > /dev/null; then
-    ollama serve > /dev/null 2>&1 &
-    sleep 3
+    if command -v systemctl &> /dev/null && systemctl list-unit-files | grep -q "^ollama.service"; then
+        sudo systemctl start ollama
+    else
+        ollama serve > /dev/null 2>&1 &
+        sleep 3
+    fi
 fi
 
 if [ ! -f ".venv/bin/activate" ]; then
