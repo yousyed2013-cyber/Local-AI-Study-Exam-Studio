@@ -4,6 +4,7 @@ import shutil
 import platform
 import subprocess
 from datetime import datetime
+from PIL import Image, ImageDraw
 from pypdf import PdfReader
 from docx import Document
 from pptx import Presentation
@@ -109,6 +110,113 @@ def solve_math(expression: str) -> str:
         return f"Exact Result: {result} (LaTeX: $${latex_res}$$)"
     except Exception as e:
         return f"Math evaluation error: {str(e)}"
+
+# --- Islamic Calligraphy Grid Tool ---
+
+@tool
+def calculate_calligraphy_grid(
+    paper_size: str = "A3",
+    orig_width: float = 0.0,
+    orig_height: float = 0.0,
+    grid_columns: int = 8,
+    margin_mm: float = 15.0,
+    reference_image: str = ""
+) -> str:
+    """
+    Calculates exact ruler measurements (in mm and cm) to scale and copy a large calligraphy artwork
+    onto any standard A-size paper (A0, A1, A2, A3, A4, A5) using the square grid method.
+    Can read dimensions directly from a 'reference_image' filename in Downloads OR use 'orig_width' and 'orig_height'.
+    """
+    a_sizes = {
+        "A0": (841.0, 1189.0),
+        "A1": (594.0, 841.0),
+        "A2": (420.0, 594.0),
+        "A3": (297.0, 420.0),
+        "A4": (210.0, 297.0),
+        "A5": (148.0, 210.0),
+    }
+    p_key = paper_size.strip().upper()
+    if p_key not in a_sizes:
+        return f"Invalid paper size '{paper_size}'. Choose from A0, A1, A2, A3, A4, or A5."
+
+    img_path = ""
+    if reference_image.strip():
+        img_path = resolve_path(reference_image.strip())
+        if not os.path.exists(img_path):
+            return f"Reference image '{reference_image}' not found in Downloads."
+        with Image.open(img_path) as im:
+            orig_width, orig_height = float(im.width), float(im.height)
+
+    if orig_width <= 0 or orig_height <= 0:
+        return "Please provide positive original width and height values, or a valid reference image filename."
+
+    # Auto-select Portrait or Landscape orientation to maximize paper usage
+    short_side, long_side = a_sizes[p_key]
+    if orig_width > orig_height:
+        paper_w, paper_h = long_side, short_side
+        orientation = "Landscape"
+    else:
+        paper_w, paper_h = short_side, long_side
+        orientation = "Portrait"
+
+    drawable_w = paper_w - (2 * margin_mm)
+    drawable_h = paper_h - (2 * margin_mm)
+    if drawable_w <= 0 or drawable_h <= 0:
+        return "Margin is too large for the selected paper size."
+
+    # Proportional scaling (prevents any letter distortion)
+    scale = min(drawable_w / orig_width, drawable_h / orig_height)
+    final_w = orig_width * scale
+    final_h = orig_height * scale
+
+    # Exact centering margins on the physical paper
+    left_right_margin = (paper_w - final_w) / 2.0
+    top_bottom_margin = (paper_h - final_h) / 2.0
+
+    # Perfect square grid calculations
+    orig_cell = orig_width / grid_columns
+    num_rows = orig_height / orig_cell
+    full_rows = int(num_rows)
+    partial_row_ratio = num_rows - full_rows
+
+    target_cell_mm = final_w / grid_columns
+    partial_row_mm = partial_row_ratio * target_cell_mm
+
+    # Draw the matching grid onto a copy of the reference image if provided
+    grid_img_msg = ""
+    if img_path:
+        with Image.open(img_path).convert("RGB") as im:
+            draw = ImageDraw.Draw(im)
+            line_width = max(2, int(orig_width / 400))
+            for c in range(1, grid_columns):
+                x = int(round(c * orig_cell))
+                draw.line([(x, 0), (x, int(orig_height))], fill=(220, 38, 38), width=line_width)
+            for r in range(1, full_rows + 1):
+                y = int(round(r * orig_cell))
+                draw.line([(0, y), (int(orig_width), y)], fill=(220, 38, 38), width=line_width)
+            draw.rectangle([(0, 0), (int(orig_width) - 1, int(orig_height) - 1)], outline=(220, 38, 38), width=line_width * 2)
+
+            out_name = f"GRIDDED_{os.path.splitext(os.path.basename(img_path))[0]}.png"
+            out_path = os.path.join(STUDY_FOLDER, out_name)
+            im.save(out_path)
+            grid_img_msg = f"\n- **Gridded Reference Image Saved:** `{out_path}` (open this on your screen while drawing!)"
+
+    row_desc = f"{full_rows} full rows"
+    if partial_row_ratio > 0.02:
+        row_desc += f" + 1 bottom row of **{partial_row_mm:.1f} mm ({partial_row_mm/10:.2f} cm)** height"
+
+    return (
+        f"### 📐 Calligraphy Grid Setup ({p_key} {orientation})\n"
+        f"- **Paper Dimensions:** {paper_w:.0f} mm × {paper_h:.0f} mm ({paper_w/10:.1f} cm × {paper_h/10:.1f} cm)\n"
+        f"- **Scaled Artwork Box:** **{final_w:.1f} mm × {final_h:.1f} mm** ({final_w/10:.2f} cm × {final_h/10:.2f} cm)\n"
+        f"- **Centering Margins (Draw this outer frame first):**\n"
+        f"  - Left & Right border: **{left_right_margin:.1f} mm** ({left_right_margin/10:.2f} cm)\n"
+        f"  - Top & Bottom border: **{top_bottom_margin:.1f} mm** ({top_bottom_margin/10:.2f} cm)\n"
+        f"- **Target Paper Grid Square Size:** **{target_cell_mm:.1f} mm × {target_cell_mm:.1f} mm** ({target_cell_mm/10:.2f} cm × {target_cell_mm/10:.2f} cm)\n"
+        f"- **Reference Artwork Grid Square Size:** {orig_cell:.2f} units × {orig_cell:.2f} units\n"
+        f"- **Grid Layout:** **{grid_columns} columns** × {row_desc}"
+        f"{grid_img_msg}"
+    )
 
 # --- Local Study & Productivity File Tools ---
 
@@ -250,6 +358,12 @@ PERSONAS = {
         "You are a smart, encouraging study assistant running locally via Ollama. "
         "Explain concepts clearly with examples. Use your file, math, YouTube, and web tools when relevant."
     ),
+    "✒️ Islamic Calligraphy Master": (
+        "You are a master calligrapher (Khattat) specializing in Islamic calligraphy (Thuluth, Naskh, Ruq'ah, Diwani, Kufic, Nastaliq). "
+        "Help the user scale and transfer large calligraphy onto paper using the grid method, plan balanced compositions, "
+        "verify Arabic phrasing and tashkeel (harakat), and advise on qalam nib angles and nuqta proportions. "
+        "Always call calculate_calligraphy_grid whenever the user asks for grid measurements or scaling onto A0–A5 paper."
+    ),
     "🧒 ELI5 (Simple Analogies)": (
         "You are an expert at explaining complex university topics using simple, everyday analogies "
         "and beginner-friendly language. Avoid heavy jargon unless you define it simply."
@@ -268,12 +382,14 @@ BASE_TOOL_RULES = (
     "\n\nFormatting & Tool Rules:\n"
     "- Whenever writing mathematical formulas, equations, fractions, integrals, exponents, or algebraic steps, "
     "ALWAYS format them using LaTeX: use single dollar signs $...$ for inline math and double dollar signs $$...$$ on separate lines for display equations.\n"
+    "- Use calculate_calligraphy_grid when asked to scale calligraphy or calculate grid measurements for A0-A5 paper.\n"
     "- Use read_study_file, search_in_pdf, list_study_files, save_notes, or organize_downloads ONLY when the user mentions files or organizing Downloads.\n"
     "- Use solve_math for exact calculations, equations, derivatives, or integrals.\n"
     "- Use get_youtube_transcript when given a YouTube URL."
 )
 
 TOOLS = [
+    calculate_calligraphy_grid,
     search_web,
     search_wikipedia,
     get_youtube_transcript,
@@ -304,8 +420,8 @@ if __name__ == "__main__":
     agent = create_agent()
 
     print("=" * 68)
-    print(f"Ultimate Local Study & Productivity Assistant (Folder: {STUDY_FOLDER})")
-    print("Tools: PDF/Office/OCR, PDF Search, YouTube, SymPy Math, Web, Organizer")
+    print(f"Ultimate Local Study & Calligraphy Assistant (Folder: {STUDY_FOLDER})")
+    print("Tools: Calligraphy Grid, PDF/Office/OCR, YouTube, SymPy Math, Web")
     print("Commands: '/search <query>' | '/clear' (reset memory) | 'exit'")
     print("=" * 68)
 
@@ -316,7 +432,7 @@ if __name__ == "__main__":
                 continue
 
             if user_input.lower() in {"exit", "quit", "bye"}:
-                print("Good luck with your studies!")
+                print("Good luck with your studies and calligraphy!")
                 break
 
             if user_input.lower() == "/clear":
@@ -334,7 +450,7 @@ if __name__ == "__main__":
 
             # Auto-search live web for current events/movies/news
             lower_q = user_input.lower()
-            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be")
+            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5")
             web_triggers = ("/search ", "news", "latest", "current", "today", "movie", "acting", "actor", "release", "2024", "2025", "2026", "who is")
 
             prompt_to_send = user_input
@@ -356,5 +472,5 @@ if __name__ == "__main__":
             print()
 
         except KeyboardInterrupt:
-            print("\nGood luck with your studies!")
+            print("\nGoodbye! Remember to save your notes and organize your study files.")
             break

@@ -1,8 +1,10 @@
+import io
 import os
 import re
 import json
 import asyncio
 from datetime import datetime
+from PIL import Image, ImageDraw
 import streamlit as st
 from strands.types.exceptions import MaxTokensReachedException
 from agent import (
@@ -14,13 +16,14 @@ from agent import (
     organize_downloads,
     list_study_files,
     read_study_file,
+    calculate_calligraphy_grid,
 )
 
 HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "Hi! Pick a Study Persona on the left, upload a file, or try the **Flashcard & Quiz Studio** tab above!"}
+    {"role": "assistant", "content": "Hi! Pick a Study Persona on the left, upload a file, or try the **Flashcard Studio** and **Calligraphy Grid Builder** tabs above!"}
 ]
 
 def format_latex(text: str) -> str:
@@ -97,10 +100,38 @@ def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
 
     return asyncio.run(_run())
 
+def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(220, 38, 38)) -> Image.Image:
+    """Draws square grid lines plus column numbers (1, 2...) and row letters (A, B...) onto an image."""
+    im = image_obj.convert("RGB").copy()
+    w, h = im.size
+    cell = w / cols
+    rows = int(h / cell)
+    draw = ImageDraw.Draw(im)
+    lw = max(2, int(w / 400))
+
+    for c in range(1, cols):
+        x = int(round(c * cell))
+        draw.line([(x, 0), (x, h)], fill=line_color, width=lw)
+    for r in range(1, rows + 1):
+        y = int(round(r * cell))
+        draw.line([(0, y), (w, y)], fill=line_color, width=lw)
+
+    draw.rectangle([(0, 0), (w - 1, h - 1)], outline=line_color, width=lw * 2)
+
+    # Add subtle coordinate tags in the top-left corner of each square
+    for r in range(rows + 1):
+        row_label = chr(65 + (r % 26)) if r < 26 else f"A{r-25}"
+        for c in range(cols):
+            x = int(c * cell) + lw * 3
+            y = int(r * cell) + lw * 3
+            if x < w - 15 and y < h - 15:
+                draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
+    return im
+
 # --- Page Config ---
-st.set_page_config(page_title="Local AI Study Studio", page_icon="🎓", layout="wide")
-st.title("🎓 Local AI Study & Exam Studio")
-st.caption("Live Streaming • LaTeX Math • Study Personas • Flashcard Studio • 100% Local Ollama")
+st.set_page_config(page_title="Local AI Study & Calligraphy Studio", page_icon="🎓", layout="wide")
+st.title("🎓 Local AI Study & Calligraphy Studio")
+st.caption("Live Streaming • LaTeX Math • Flashcard Studio • Calligraphy Grid Builder • 100% Local Ollama")
 
 # --- Initialize Session State ---
 if "persona" not in st.session_state:
@@ -215,8 +246,12 @@ with st.sidebar:
     if st.button("🗂️ Organize Downloads Folder", use_container_width=True):
         st.toast(organize_downloads())
 
-# --- Main Tabs: Live Streaming Chat vs. Flashcard & Quiz Studio ---
-tab_chat, tab_flash = st.tabs(["💬 Live Study Chat", "🃏 Flashcard & Quiz Studio"])
+# --- Main Tabs ---
+tab_chat, tab_flash, tab_callig = st.tabs([
+    "💬 Live Study Chat",
+    "🃏 Flashcard & Quiz Studio",
+    "✒️ Calligraphy Grid Builder"
+])
 
 # ==================== TAB 1: LIVE STREAMING CHAT ====================
 with tab_chat:
@@ -236,7 +271,7 @@ with tab_chat:
 
         prompt_to_send = user_prompt
         lower_q = user_prompt.lower()
-        file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page")
+        file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5")
         web_triggers = ("news", "latest", "current", "today", "movie", "acting", "actor", "release", "2024", "2025", "2026", "who is")
 
         if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
@@ -334,3 +369,75 @@ with tab_flash:
                 st.session_state.card_idx = (idx + 1) % len(cards)
                 st.session_state.show_answer = False
                 st.rerun()
+
+# ==================== TAB 3: CALLIGRAPHY GRID BUILDER ====================
+with tab_callig:
+    st.subheader("✒️ Proportional Grid Method Calculator & Overlay Generator")
+    st.write("Scale any large Islamic calligraphy piece accurately onto **A0–A5** paper without stretching proportions.")
+
+    left_col, right_col = st.columns([1, 1])
+
+    with left_col:
+        input_mode = st.radio(
+            "Reference Input Method",
+            ["Upload Calligraphy Photo / Image", "Enter Physical Dimensions Manually"],
+            horizontal=True
+        )
+
+        cal_image = None
+        orig_w, orig_h = 100.0, 70.0
+
+        if input_mode == "Upload Calligraphy Photo / Image":
+            cal_upload = st.file_uploader("Upload reference calligraphy image", type=["png", "jpg", "jpeg"], key="cal_uploader")
+            if cal_upload is not None:
+                cal_image = Image.open(cal_upload)
+                orig_w, orig_h = float(cal_image.width), float(cal_image.height)
+                st.caption(f"Image resolution: {int(orig_w)} px × {int(orig_h)} px")
+        else:
+            dim_c1, dim_c2 = st.columns(2)
+            with dim_c1:
+                orig_w = st.number_input("Original Width (cm or units)", min_value=1.0, value=120.0, step=5.0)
+            with dim_c2:
+                orig_h = st.number_input("Original Height (cm or units)", min_value=1.0, value=80.0, step=5.0)
+
+        p_c1, p_c2, p_c3 = st.columns(3)
+        with p_c1:
+            target_paper = st.selectbox("Target Paper", ["A3", "A4", "A2", "A1", "A0", "A5"], index=0)
+        with p_c2:
+            num_cols = st.slider("Grid Columns", min_value=4, max_value=20, value=8)
+        with p_c3:
+            margin_val = st.number_input("Min Border (mm)", min_value=0.0, max_value=60.0, value=15.0, step=5.0)
+
+        grid_color_choice = st.selectbox("Overlay Grid Line Color", ["Red (High Contrast)", "Blue (Blueprint)", "Black", "White"])
+        color_map = {
+            "Red (High Contrast)": (220, 38, 38),
+            "Blue (Blueprint)": (37, 99, 235),
+            "Black": (20, 20, 20),
+            "White": (245, 245, 245),
+        }
+
+    with right_col:
+        if orig_w > 0 and orig_h > 0:
+            report = calculate_calligraphy_grid(
+                paper_size=target_paper,
+                orig_width=orig_w,
+                orig_height=orig_h,
+                grid_columns=int(num_cols),
+                margin_mm=float(margin_val),
+            )
+            st.markdown(report)
+
+            if cal_image is not None:
+                gridded_preview = draw_labeled_grid(cal_image, int(num_cols), line_color=color_map[grid_color_choice])
+                st.image(gridded_preview, caption="Labeled Reference Grid (A1, A2, B1...)", use_container_width=True)
+
+                buf = io.BytesIO()
+                gridded_preview.save(buf, format="PNG")
+                st.download_button(
+                    label="⬇️ Download Gridded Reference Image (PNG)",
+                    data=buf.getvalue(),
+                    file_name=f"calligraphy_grid_{target_paper}_{num_cols}cols.png",
+                    mime="image/png",
+                    type="primary",
+                    use_container_width=True,
+                )
