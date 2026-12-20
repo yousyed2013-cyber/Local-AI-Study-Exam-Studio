@@ -255,7 +255,7 @@ st.markdown("""
 </style>
 <div class="claude-header">
     <h1><span class="sparkle">✦</span> Study & Calligraphy Studio</h1>
-    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • F1 Telemetry • Grid Tools</p>
+    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • F1 Live Hub • Grid Tools</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -374,10 +374,11 @@ with st.sidebar:
         st.toast(organize_downloads())
 
 # --- Main Tabs ---
-tab_chat, tab_flash, tab_callig = st.tabs([
+tab_chat, tab_flash, tab_callig, tab_f1 = st.tabs([
     "Chat",
     "Flashcards",
-    "Calligraphy Grid"
+    "Calligraphy Grid",
+    "F1 Live Hub"
 ])
 
 # ==================== TAB 1: CHAT HISTORY DISPLAY ====================
@@ -527,6 +528,38 @@ with tab_callig:
                 type="primary",
                 use_container_width=True,
             )
+
+# ==================== TAB 4: F1 LIVE HUB ====================
+with tab_f1:
+    f1_c1, f1_c2, f1_c3 = st.columns([2, 2, 1])
+    with f1_c1:
+        f1_season = st.selectbox("Season", ["current", "2026", "2025", "2024"], index=0)
+    with f1_c2:
+        auto_refresh = st.toggle("Auto-refresh every 60s", value=False)
+    with f1_c3:
+        manual_refresh = st.button("Refresh", use_container_width=True)
+
+    refresh_interval = 60 if auto_refresh else None
+
+    @st.fragment(run_every=refresh_interval)
+    def render_f1_dashboard(season_choice: str):
+        sub_drv, sub_con, sub_sch = st.tabs(["Drivers' Championship", "Constructors", "Race Schedule"])
+
+        with sub_drv:
+            st.markdown(get_f1_data(category="drivers", season=season_choice))
+
+        with sub_con:
+            st.markdown(get_f1_data(category="constructors", season=season_choice))
+
+        with sub_sch:
+            st.markdown(get_f1_data(category="schedule", season=season_choice))
+
+        st.caption(f"Last updated: {datetime.now().strftime('%H:%M:%S')} • Source: Jolpica F1 API")
+
+    if manual_refresh:
+        st.toast("Refreshing live F1 standings...")
+
+    render_f1_dashboard(f1_season)
 
 # ==================== PINNED BOTTOM CHAT INPUT (OUTSIDE TABS) ====================
 if user_prompt := st.chat_input("Message Studio..."):

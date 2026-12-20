@@ -129,7 +129,7 @@ def get_f1_data(category: str = "drivers", season: str = "current") -> str:
             rows = [f"### 🏎️ F1 Driver Standings ({s_info.get('season')} — After Round {s_info.get('round')})\n"]
             rows.append("| Pos | Driver | Team | Points | Wins |")
             rows.append("| :--- | :--- | :--- | :--- | :--- |")
-            for item in s_info.get("DriverStandings", [])[:15]:
+            for item in s_info.get("DriverStandings", [])[:22]:
                 drv = item.get("Driver", {})
                 name = f"{drv.get('givenName', '')} {drv.get('familyName', '')}".strip()
                 team = item.get("Constructors", [{}])[0].get("name", "N/A")
