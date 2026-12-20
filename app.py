@@ -127,8 +127,8 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(217, 119, 8
                 draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
     return im
 
-# --- Page Config & Claude-Inspired Minimal CSS ---
-st.set_page_config(page_title="Local Study & Calligraphy Studio", page_icon="✦", layout="wide")
+# --- Page Config & Tuned JetBrains Mono Claude-Inspired CSS ---
+st.set_page_config(page_title="Local Study & Calligraphy Studio", page_icon="✨", layout="wide")
 
 st.markdown("""
 <style>
@@ -139,64 +139,73 @@ st.markdown("""
     header [data-testid="stToolbar"] {display: none;}
     footer {visibility: hidden;}
 
-    html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    html, body, [class*="css"], button, input, textarea, select {
+        font-family: 'JetBrains Mono', 'Amiri', monospace !important;
+        letter-spacing: -0.015em;
     }
 
-    /* Centered reading container like Claude */
+    /* Slightly wider container to accommodate monospace character width */
     .block-container {
-        max-width: 820px;
-        padding-top: 2rem;
+        max-width: 880px;
+        padding-top: 1.75rem;
         padding-bottom: 5rem;
     }
 
-    /* Editorial serif title */
+    /* Studio header */
     .claude-header {
         text-align: center;
-        margin-bottom: 1.5rem;
+        margin-bottom: 1.4rem;
     }
     .claude-header h1 {
-        font-family: 'Newsreader', Georgia, serif;
-        font-weight: 500;
-        font-size: 2.1rem;
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 600;
+        font-size: 1.65rem;
         color: #ECEBE4;
-        letter-spacing: -0.02em;
-        margin-bottom: 0.25rem;
+        letter-spacing: -0.03em;
+        margin-bottom: 0.3rem;
     }
     .claude-header .sparkle {
         color: #D97757;
     }
     .claude-header p {
         color: #9A988E;
-        font-size: 0.88rem;
+        font-size: 0.78rem;
         margin: 0;
     }
 
-    /* Sidebar subtle border */
+    /* Sidebar subtle border & compact text */
     [data-testid="stSidebar"] {
         border-right: 1px solid #302F2B;
     }
+    [data-testid="stSidebar"] p, [data-testid="stSidebar"] label {
+        font-size: 0.84rem !important;
+    }
 
-    /* Chat messages: subtle rounded pill for user, clean editorial prose for assistant */
+    /* Chat messages: tuned monospace size & breathing room */
     [data-testid="stChatMessage"] {
         background-color: transparent;
         border: none;
-        padding: 1rem 0.75rem;
+        padding: 0.85rem 0.65rem;
         border-bottom: 1px solid rgba(255, 255, 255, 0.04);
     }
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
         background-color: #2B2A26;
         border: 1px solid #383631;
-        border-radius: 16px;
-        padding: 0.9rem 1.2rem;
-        margin: 0.5rem 0;
+        border-radius: 14px;
+        padding: 0.8rem 1.1rem;
+        margin: 0.45rem 0;
     }
 
-    /* Typography inside assistant responses */
+    /* Body prose inside chat messages */
     [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {
-        font-size: 0.98rem;
-        line-height: 1.68;
+        font-size: 0.90rem;
+        line-height: 1.65;
         color: #ECEBE4;
+    }
+
+    /* Code blocks inside chat */
+    [data-testid="stChatMessage"] code {
+        font-size: 0.84rem;
     }
 
     /* Minimalist pill tabs */
@@ -211,7 +220,7 @@ st.markdown("""
         background-color: transparent;
         border-radius: 8px;
         padding: 6px 14px;
-        font-size: 0.88rem;
+        font-size: 0.84rem;
         font-weight: 500;
         color: #9A988E;
     }
@@ -222,9 +231,10 @@ st.markdown("""
 
     /* Refined buttons */
     .stButton > button, .stDownloadButton > button {
-        border-radius: 9px;
+        border-radius: 8px;
         font-weight: 500;
-        font-size: 0.88rem;
+        font-size: 0.82rem;
+        padding: 0.4rem 0.75rem;
         border: 1px solid #3A3832;
         transition: border-color 0.15s ease, background-color 0.15s ease;
     }
@@ -362,7 +372,7 @@ tab_chat, tab_flash, tab_callig = st.tabs([
 # ==================== TAB 1: CHAT ====================
 with tab_chat:
     for msg in st.session_state.messages:
-        avatar = "✦" if msg["role"] == "assistant" else None
+        avatar = "✨" if msg["role"] == "assistant" else None
         with st.chat_message(msg["role"], avatar=avatar):
             st.markdown(format_latex(msg["content"]))
 
@@ -397,7 +407,7 @@ with tab_chat:
                     f"User Question: {user_prompt}"
                 )
 
-        with st.chat_message("assistant", avatar="✦"):
+        with st.chat_message("assistant", avatar="✨"):
             stream_placeholder = st.empty()
             reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
 
