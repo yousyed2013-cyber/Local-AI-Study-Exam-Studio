@@ -151,7 +151,7 @@ st.markdown("""
     .block-container {
         max-width: 880px;
         padding-top: 3.8rem !important;
-        padding-bottom: 5rem;
+        padding-bottom: 6rem;
     }
 
     /* Studio header */
@@ -244,6 +244,12 @@ st.markdown("""
     }
     .stButton > button:hover {
         border-color: #D97757;
+    }
+
+    /* Center the pinned bottom chat input bar to match the 880px reading column */
+    [data-testid="stBottom"] > div {
+        max-width: 880px;
+        margin: 0 auto;
     }
 </style>
 <div class="claude-header">
@@ -373,54 +379,12 @@ tab_chat, tab_flash, tab_callig = st.tabs([
     "Calligraphy Grid"
 ])
 
-# ==================== TAB 1: CHAT ====================
+# ==================== TAB 1: CHAT HISTORY DISPLAY ====================
 with tab_chat:
     for msg in st.session_state.messages:
         avatar = "✨" if msg["role"] == "assistant" else None
         with st.chat_message(msg["role"], avatar=avatar):
             st.markdown(format_latex(msg["content"]))
-
-    if user_prompt := st.chat_input("Message Studio..."):
-        if st.session_state.session_title == "New conversation":
-            st.session_state.session_title = user_prompt[:38].strip() + ("..." if len(user_prompt) > 38 else "")
-
-        st.session_state.messages.append({"role": "user", "content": user_prompt})
-        auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
-
-        with st.chat_message("user"):
-            st.markdown(user_prompt)
-
-        prompt_to_send = user_prompt
-        lower_q = user_prompt.lower()
-        file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5")
-        web_triggers = (
-            "news", "latest", "current", "today", "movie", "acting", "actor",
-            "release", "cast", "role", "marvel", "avengers", "doomsday",
-            "2024", "2025", "2026", "who is", "who plays", "is rdj"
-        )
-
-        if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
-            url_match = re.search(r"https?://\S+", user_prompt)
-            if url_match:
-                with st.status("Reading YouTube transcript...", expanded=False):
-                    transcript_data = get_youtube_transcript(url_match.group(0))
-                    prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
-
-        elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
-            with st.status("Searching the web...", expanded=False):
-                live_results = search_web(user_prompt)
-                prompt_to_send = (
-                    f"Ignore any unrelated earlier topics. Answer ONLY the current question below using these live web search results:\n\n"
-                    f"{live_results}\n\n"
-                    f"Current Question: {user_prompt}"
-                )
-
-        with st.chat_message("assistant", avatar="✨"):
-            stream_placeholder = st.empty()
-            reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
-
-        st.session_state.messages.append({"role": "assistant", "content": reply_text})
-        auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
 
 # ==================== TAB 2: FLASHCARDS ====================
 with tab_flash:
@@ -562,3 +526,49 @@ with tab_callig:
                 type="primary",
                 use_container_width=True,
             )
+
+# ==================== PINNED BOTTOM CHAT INPUT (OUTSIDE TABS) ====================
+if user_prompt := st.chat_input("Message Studio..."):
+    if st.session_state.session_title == "New conversation":
+        st.session_state.session_title = user_prompt[:38].strip() + ("..." if len(user_prompt) > 38 else "")
+
+    st.session_state.messages.append({"role": "user", "content": user_prompt})
+    auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
+
+    with tab_chat:
+        with st.chat_message("user"):
+            st.markdown(user_prompt)
+
+    prompt_to_send = user_prompt
+    lower_q = user_prompt.lower()
+    file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation")
+    web_triggers = (
+        "news", "latest", "current", "today", "movie", "acting", "actor",
+        "release", "cast", "role", "marvel", "avengers", "doomsday",
+        "2024", "2025", "2026", "who is", "who plays", "is rdj",
+        "is ", "was ", "did ", "does ", "were "
+    )
+
+    if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
+        url_match = re.search(r"https?://\S+", user_prompt)
+        if url_match:
+            with st.status("Reading YouTube transcript...", expanded=False):
+                transcript_data = get_youtube_transcript(url_match.group(0))
+                prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
+
+    elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
+        with st.status("Searching the web...", expanded=False):
+            live_results = search_web(user_prompt)
+            prompt_to_send = (
+                f"Ignore any unrelated earlier topics. Answer ONLY the current question below using these live web search results:\n\n"
+                f"{live_results}\n\n"
+                f"Current Question: {user_prompt}"
+            )
+
+    with tab_chat:
+        with st.chat_message("assistant", avatar="✨"):
+            stream_placeholder = st.empty()
+            reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
+
+    st.session_state.messages.append({"role": "assistant", "content": reply_text})
+    auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
