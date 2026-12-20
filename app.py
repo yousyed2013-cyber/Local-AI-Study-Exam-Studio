@@ -23,7 +23,7 @@ HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "As-salamu alaykum! Pick a Study Persona on the left, upload a file, or try the **Flashcard Studio** and **Calligraphy Grid Builder** tabs above."}
+    {"role": "assistant", "content": "Hello! How can I help with your studies, math, or calligraphy today?"}
 ]
 
 def format_latex(text: str) -> str:
@@ -69,14 +69,14 @@ def list_all_sessions() -> list[dict]:
 
 def start_new_session(persona: str) -> None:
     st.session_state.session_id = datetime.now().strftime("chat_%Y%m%d_%H%M%S")
-    st.session_state.session_title = "New Study Session"
+    st.session_state.session_title = "New conversation"
     st.session_state.messages = list(DEFAULT_GREETING)
     st.session_state.agent = create_agent(persona_name=persona, silent_console=True)
 
 def export_markdown(title: str, messages: list[dict]) -> str:
     lines = [f"# {title}\n"]
     for m in messages:
-        role = "**You:**" if m["role"] == "user" else "**AI Tutor:**"
+        role = "**You:**" if m["role"] == "user" else "**Assistant:**"
         lines.append(f"{role}\n{m['content']}\n\n---\n")
     return "\n".join(lines)
 
@@ -91,16 +91,16 @@ def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
                     placeholder.markdown(format_latex(full_reply) + "▌")
                 elif "current_tool_use" in event and event["current_tool_use"].get("name"):
                     tool_name = event["current_tool_use"]["name"]
-                    placeholder.markdown(format_latex(full_reply) + f"\n\n*⚙️ Running tool: `{tool_name}`...*")
+                    placeholder.markdown(format_latex(full_reply) + f"\n\n*Running `{tool_name}`...*")
         except MaxTokensReachedException:
-            full_reply += "\n\n*(Reached max response length—type **continue** if you want the rest.)*"
+            full_reply += "\n\n*(Reached max response length—type **continue** to keep going.)*"
         formatted = format_latex(full_reply)
         placeholder.markdown(formatted)
         return formatted
 
     return asyncio.run(_run())
 
-def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(220, 38, 38)) -> Image.Image:
+def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(217, 119, 87)) -> Image.Image:
     """Draws square grid lines plus column numbers (1, 2...) and row letters (A, B...) onto an image."""
     im = image_obj.convert("RGB").copy()
     w, h = im.size
@@ -127,62 +127,114 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(220, 38, 38
                 draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
     return im
 
-# --- Page Config & Custom Studio CSS ---
-st.set_page_config(page_title="Local AI Study & Calligraphy Studio", page_icon="✒️", layout="wide")
+# --- Page Config & Claude-Inspired Minimal CSS ---
+st.set_page_config(page_title="Local Study & Calligraphy Studio", page_icon="✦", layout="wide")
 
 st.markdown("""
 <style>
-    /* Hide default Streamlit deploy bar & footer clutter */
+    @import url('https://googleapis.com');
+
+    /* Clean up default Streamlit chrome */
     #MainMenu {visibility: hidden;}
     header [data-testid="stToolbar"] {display: none;}
     footer {visibility: hidden;}
 
-    /* Custom gradient header accent */
-    .studio-banner {
-        background: linear-gradient(135deg, #0F292E 0%, #132030 60%, #1E293B 100%);
-        border: 1px solid rgba(212, 175, 55, 0.35);
-        border-radius: 16px;
-        padding: 18px 24px;
-        margin-bottom: 18px;
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    .studio-banner h1 {
+
+    /* Centered reading container like Claude */
+    .block-container {
+        max-width: 820px;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    /* Editorial serif title */
+    .claude-header {
+        text-align: center;
+        margin-bottom: 1.5rem;
+    }
+    .claude-header h1 {
+        font-family: 'Newsreader', Georgia, serif;
+        font-weight: 500;
+        font-size: 2.1rem;
+        color: #ECEBE4;
+        letter-spacing: -0.02em;
+        margin-bottom: 0.25rem;
+    }
+    .claude-header .sparkle {
+        color: #D97757;
+    }
+    .claude-header p {
+        color: #9A988E;
+        font-size: 0.88rem;
         margin: 0;
-        font-size: 1.75rem;
-        color: #F8FAFC;
-    }
-    .studio-banner p {
-        margin: 4px 0 0 0;
-        color: #D4AF37;
-        font-size: 0.92rem;
     }
 
-    /* Sleek chat message cards */
+    /* Sidebar subtle border */
+    [data-testid="stSidebar"] {
+        border-right: 1px solid #302F2B;
+    }
+
+    /* Chat messages: subtle rounded pill for user, clean editorial prose for assistant */
     [data-testid="stChatMessage"] {
-        background-color: #132030;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: 14px;
-        padding: 14px 18px;
-        margin-bottom: 10px;
+        background-color: transparent;
+        border: none;
+        padding: 1rem 0.75rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+        background-color: #2B2A26;
+        border: 1px solid #383631;
+        border-radius: 16px;
+        padding: 0.9rem 1.2rem;
+        margin: 0.5rem 0;
     }
 
-    /* Rounded buttons & tabs */
-    .stButton > button, .stDownloadButton > button {
-        border-radius: 10px;
-        font-weight: 600;
-        transition: all 0.2s ease;
+    /* Typography inside assistant responses */
+    [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {
+        font-size: 0.98rem;
+        line-height: 1.68;
+        color: #ECEBE4;
     }
+
+    /* Minimalist pill tabs */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
+        justify-content: center;
+        gap: 6px;
+        border-bottom: 1px solid #302F2B;
+        padding-bottom: 6px;
+        margin-bottom: 1.2rem;
     }
     .stTabs [data-baseweb="tab"] {
-        border-radius: 10px 10px 0 0;
-        padding: 10px 18px;
-        font-weight: 600;
+        background-color: transparent;
+        border-radius: 8px;
+        padding: 6px 14px;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: #9A988E;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #2B2A26 !important;
+        color: #ECEBE4 !important;
+    }
+
+    /* Refined buttons */
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 9px;
+        font-weight: 500;
+        font-size: 0.88rem;
+        border: 1px solid #3A3832;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .stButton > button:hover {
+        border-color: #D97757;
     }
 </style>
-<div class="studio-banner">
-    <h1>✒️ Local AI Study & Calligraphy Studio</h1>
-    <p>100% Offline Ollama (Llama 3.2) • Strands Agents • LaTeX Math • Flashcards • Proportional Grid Builder</p>
+<div class="claude-header">
+    <h1><span class="sparkle">✦</span> Study & Calligraphy Studio</h1>
+    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • Proportional Grid Tools</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -214,16 +266,17 @@ if "session_id" not in st.session_state:
 
 # --- Sidebar ---
 with st.sidebar:
-    if st.button("➕ New Chat", type="primary", use_container_width=True):
+    if st.button("✦ New chat", type="primary", use_container_width=True):
         start_new_session(st.session_state.persona)
         st.rerun()
 
     st.divider()
-    st.subheader("🎭 Teaching Persona")
+    st.caption("STYLE & PERSONA")
     chosen_persona = st.selectbox(
-        "Switch AI style anytime",
+        "Persona",
         list(PERSONAS.keys()),
         index=list(PERSONAS.keys()).index(st.session_state.persona),
+        label_visibility="collapsed",
     )
     if chosen_persona != st.session_state.persona:
         st.session_state.persona = chosen_persona
@@ -233,8 +286,8 @@ with st.sidebar:
         st.toast(f"Switched to {chosen_persona}")
 
     st.divider()
-    st.subheader("💬 Recent Chats (Auto-Saved)")
-    new_title = st.text_input("Current chat title", value=st.session_state.session_title)
+    st.caption("RECENTS")
+    new_title = st.text_input("Chat title", value=st.session_state.session_title, label_visibility="collapsed")
     if new_title.strip() and new_title != st.session_state.session_title:
         st.session_state.session_title = new_title.strip()
         if len(st.session_state.messages) > 1:
@@ -248,12 +301,12 @@ with st.sidebar:
             (lbl for lbl, s in session_map.items() if s["id"] == st.session_state.session_id),
             labels[0]
         )
-        chosen_label = st.selectbox("Switch conversation", labels, index=labels.index(current_label))
+        chosen_label = st.selectbox("History", labels, index=labels.index(current_label), label_visibility="collapsed")
         chosen_session = session_map[chosen_label]
 
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("📂 Open", use_container_width=True) and chosen_session["id"] != st.session_state.session_id:
+            if st.button("Open", use_container_width=True) and chosen_session["id"] != st.session_state.session_id:
                 st.session_state.session_id = chosen_session["id"]
                 st.session_state.session_title = chosen_session["title"]
                 st.session_state.messages = chosen_session["messages"]
@@ -266,7 +319,7 @@ with st.sidebar:
                     })
                 st.rerun()
         with col2:
-            if st.button("🗑️ Delete", use_container_width=True):
+            if st.button("Delete", use_container_width=True):
                 target_path = get_session_path(chosen_session["id"])
                 if os.path.exists(target_path):
                     os.remove(target_path)
@@ -275,7 +328,7 @@ with st.sidebar:
                 st.rerun()
 
     st.download_button(
-        label="⬇️ Export Chat as Notes (.md)",
+        label="Export Markdown (.md)",
         data=export_markdown(st.session_state.session_title, st.session_state.messages),
         file_name=f"{re.sub(r'[^a-zA-Z0-9_-]', '_', st.session_state.session_title)}.md",
         mime="text/markdown",
@@ -283,37 +336,38 @@ with st.sidebar:
     )
 
     st.divider()
-    st.subheader("📂 Upload Study File")
+    st.caption("ATTACHMENTS & TOOLS")
     uploaded_file = st.file_uploader(
-        "PDF, Word, PPTX, Excel, or Image",
-        type=["pdf", "docx", "pptx", "xlsx", "txt", "md", "png", "jpg", "jpeg"]
+        "Upload document or image",
+        type=["pdf", "docx", "pptx", "xlsx", "txt", "md", "png", "jpg", "jpeg"],
+        label_visibility="collapsed",
     )
     if uploaded_file is not None:
         save_path = os.path.join(STUDY_FOLDER, uploaded_file.name)
         with open(save_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
-        st.success(f"Ready: `{uploaded_file.name}`")
+        st.success(f"Attached `{uploaded_file.name}`")
 
-    st.divider()
-    force_web = st.checkbox("🌐 Force Live Web Search", value=False)
-    if st.button("🗂️ Organize Downloads Folder", use_container_width=True):
+    force_web = st.checkbox("Web search", value=False)
+    if st.button("Organize Downloads", use_container_width=True):
         st.toast(organize_downloads())
 
 # --- Main Tabs ---
 tab_chat, tab_flash, tab_callig = st.tabs([
-    "💬 Live Study Chat",
-    "🃏 Flashcard & Quiz Studio",
-    "✒️ Calligraphy Grid Builder"
+    "Chat",
+    "Flashcards",
+    "Calligraphy Grid"
 ])
 
-# ==================== TAB 1: LIVE STREAMING CHAT ====================
+# ==================== TAB 1: CHAT ====================
 with tab_chat:
     for msg in st.session_state.messages:
-        with st.chat_message(msg["role"]):
+        avatar = "✦" if msg["role"] == "assistant" else None
+        with st.chat_message(msg["role"], avatar=avatar):
             st.markdown(format_latex(msg["content"]))
 
-    if user_prompt := st.chat_input("Ask a question, paste a YouTube link, or ask about a file..."):
-        if st.session_state.session_title == "New Study Session":
+    if user_prompt := st.chat_input("Message Studio..."):
+        if st.session_state.session_title == "New conversation":
             st.session_state.session_title = user_prompt[:38].strip() + ("..." if len(user_prompt) > 38 else "")
 
         st.session_state.messages.append({"role": "user", "content": user_prompt})
@@ -330,12 +384,12 @@ with tab_chat:
         if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
             url_match = re.search(r"https?://\S+", user_prompt)
             if url_match:
-                with st.status("Fetching YouTube transcript...", expanded=False):
+                with st.status("Reading YouTube transcript...", expanded=False):
                     transcript_data = get_youtube_transcript(url_match.group(0))
                     prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
 
         elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
-            with st.status("Searching live web via DuckDuckGo...", expanded=False):
+            with st.status("Searching the web...", expanded=False):
                 live_results = search_web(user_prompt)
                 prompt_to_send = (
                     f"Use these live web search results to answer accurately:\n\n"
@@ -343,35 +397,34 @@ with tab_chat:
                     f"User Question: {user_prompt}"
                 )
 
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar="✦"):
             stream_placeholder = st.empty()
             reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
 
         st.session_state.messages.append({"role": "assistant", "content": reply_text})
         auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
 
-# ==================== TAB 2: FLASHCARD & QUIZ STUDIO ====================
+# ==================== TAB 2: FLASHCARDS ====================
 with tab_flash:
-    st.subheader("🃏 Generate Flip-Cards from Any Topic or Study File")
     col_src, col_num = st.columns([3, 1])
 
     with col_src:
         study_files = list_study_files()
-        source_mode = st.radio("Source", ["Enter a Topic", "Use a File from Downloads"], horizontal=True)
-        if source_mode == "Enter a Topic":
+        source_mode = st.radio("Source", ["Topic", "File from Downloads"], horizontal=True)
+        if source_mode == "Topic":
             topic_input = st.text_input("Topic", placeholder="e.g., Cellular Respiration, Big-O Notation, Quadratic Equations")
         else:
-            selected_file = st.selectbox("Select study file", study_files if study_files else ["No files found"])
+            selected_file = st.selectbox("Select file", study_files if study_files else ["No files found"])
             page_start = st.number_input("Start Page / Slide", min_value=1, value=1)
 
     with col_num:
-        num_cards = st.slider("Number of cards", min_value=3, max_value=8, value=5)
+        num_cards = st.slider("Cards", min_value=3, max_value=8, value=5)
 
-    if st.button("✨ Generate Flashcards", type="primary"):
-        with st.spinner("Creating study flashcards locally..."):
-            if source_mode == "Enter a Topic" and topic_input.strip():
+    if st.button("Generate Flashcards", type="primary"):
+        with st.spinner("Generating cards..."):
+            if source_mode == "Topic" and topic_input.strip():
                 context_text = f"Topic: {topic_input.strip()}"
-            elif source_mode == "Use a File from Downloads" and study_files:
+            elif source_mode == "File from Downloads" and study_files:
                 context_text = read_study_file(selected_file, start=int(page_start), end=int(page_start) + 1)
             else:
                 context_text = ""
@@ -391,9 +444,9 @@ with tab_flash:
                     st.session_state.flashcards = [{"q": format_latex(q.strip()), "a": format_latex(a.strip())} for q, a in pairs]
                     st.session_state.card_idx = 0
                     st.session_state.show_answer = False
-                    st.success(f"Generated {len(st.session_state.flashcards)} flashcards!")
+                    st.rerun()
                 else:
-                    st.warning("Could not parse cards cleanly—try again!")
+                    st.warning("Could not parse cards cleanly—please try again.")
 
     if st.session_state.flashcards:
         st.divider()
@@ -401,96 +454,93 @@ with tab_flash:
         idx = st.session_state.card_idx % len(cards)
         current = cards[idx]
 
-        st.markdown(f"**Card {idx + 1} of {len(cards)}**")
+        st.caption(f"Card {idx + 1} of {len(cards)}")
         with st.container(border=True):
-            st.markdown(f"### ❓ {current['q']}")
+            st.markdown(f"#### {current['q']}")
             if st.session_state.show_answer:
-                st.success(f"**💡 Answer:** {current['a']}")
+                st.divider()
+                st.markdown(f"**Answer:** {current['a']}")
 
         b1, b2, b3 = st.columns(3)
         with b1:
-            if st.button("⬅️ Previous", use_container_width=True):
+            if st.button("Previous", use_container_width=True):
                 st.session_state.card_idx = (idx - 1) % len(cards)
                 st.session_state.show_answer = False
                 st.rerun()
         with b2:
-            if st.button("🔄 Flip Card", type="primary", use_container_width=True):
+            if st.button("Flip Card", type="primary", use_container_width=True):
                 st.session_state.show_answer = not st.session_state.show_answer
                 st.rerun()
         with b3:
-            if st.button("Next ➡️", use_container_width=True):
+            if st.button("Next", use_container_width=True):
                 st.session_state.card_idx = (idx + 1) % len(cards)
                 st.session_state.show_answer = False
                 st.rerun()
 
-# ==================== TAB 3: CALLIGRAPHY GRID BUILDER ====================
+# ==================== TAB 3: CALLIGRAPHY GRID ====================
 with tab_callig:
-    st.subheader("✒️ Proportional Grid Method Calculator & Overlay Generator")
-    st.write("Scale any large Islamic calligraphy piece accurately onto **A0–A5** paper without stretching proportions.")
+    input_mode = st.radio(
+        "Reference input",
+        ["Upload Calligraphy Image", "Enter Dimensions Manually"],
+        horizontal=True
+    )
 
-    left_col, right_col = st.columns([1, 1])
+    cal_image = None
+    orig_w, orig_h = 100.0, 70.0
 
-    with left_col:
-        input_mode = st.radio(
-            "Reference Input Method",
-            ["Upload Calligraphy Photo / Image", "Enter Physical Dimensions Manually"],
-            horizontal=True
+    if input_mode == "Upload Calligraphy Image":
+        cal_upload = st.file_uploader("Upload reference image", type=["png", "jpg", "jpeg"], key="cal_uploader")
+        if cal_upload is not None:
+            cal_image = Image.open(cal_upload)
+            orig_w, orig_h = float(cal_image.width), float(cal_image.height)
+            st.caption(f"Resolution: {int(orig_w)} px × {int(orig_h)} px")
+    else:
+        dim_c1, dim_c2 = st.columns(2)
+        with dim_c1:
+            orig_w = st.number_input("Original Width (cm or units)", min_value=1.0, value=120.0, step=5.0)
+        with dim_c2:
+            orig_h = st.number_input("Original Height (cm or units)", min_value=1.0, value=80.0, step=5.0)
+
+    p_c1, p_c2, p_c3, p_c4 = st.columns(4)
+    with p_c1:
+        target_paper = st.selectbox("Paper", ["A3", "A4", "A2", "A1", "A0", "A5"], index=0)
+    with p_c2:
+        num_cols = st.slider("Columns", min_value=4, max_value=20, value=8)
+    with p_c3:
+        margin_val = st.number_input("Margin (mm)", min_value=0.0, max_value=60.0, value=15.0, step=5.0)
+    with p_c4:
+        grid_color_choice = st.selectbox("Grid Color", ["Terracotta", "Red", "Blue", "Black", "White"])
+
+    color_map = {
+        "Terracotta": (217, 119, 87),
+        "Red": (220, 38, 38),
+        "Blue": (37, 99, 235),
+        "Black": (20, 20, 20),
+        "White": (245, 245, 245),
+    }
+
+    if orig_w > 0 and orig_h > 0:
+        st.divider()
+        report = calculate_calligraphy_grid(
+            paper_size=target_paper,
+            orig_width=orig_w,
+            orig_height=orig_h,
+            grid_columns=int(num_cols),
+            margin_mm=float(margin_val),
         )
+        st.markdown(report)
 
-        cal_image = None
-        orig_w, orig_h = 100.0, 70.0
+        if cal_image is not None:
+            gridded_preview = draw_labeled_grid(cal_image, int(num_cols), line_color=color_map[grid_color_choice])
+            st.image(gridded_preview, caption="Labeled Reference Grid (A1, A2, B1...)", use_container_width=True)
 
-        if input_mode == "Upload Calligraphy Photo / Image":
-            cal_upload = st.file_uploader("Upload reference calligraphy image", type=["png", "jpg", "jpeg"], key="cal_uploader")
-            if cal_upload is not None:
-                cal_image = Image.open(cal_upload)
-                orig_w, orig_h = float(cal_image.width), float(cal_image.height)
-                st.caption(f"Image resolution: {int(orig_w)} px × {int(orig_h)} px")
-        else:
-            dim_c1, dim_c2 = st.columns(2)
-            with dim_c1:
-                orig_w = st.number_input("Original Width (cm or units)", min_value=1.0, value=120.0, step=5.0)
-            with dim_c2:
-                orig_h = st.number_input("Original Height (cm or units)", min_value=1.0, value=80.0, step=5.0)
-
-        p_c1, p_c2, p_c3 = st.columns(3)
-        with p_c1:
-            target_paper = st.selectbox("Target Paper", ["A3", "A4", "A2", "A1", "A0", "A5"], index=0)
-        with p_c2:
-            num_cols = st.slider("Grid Columns", min_value=4, max_value=20, value=8)
-        with p_c3:
-            margin_val = st.number_input("Min Border (mm)", min_value=0.0, max_value=60.0, value=15.0, step=5.0)
-
-        grid_color_choice = st.selectbox("Overlay Grid Line Color", ["Red (High Contrast)", "Blue (Blueprint)", "Black", "White"])
-        color_map = {
-            "Red (High Contrast)": (220, 38, 38),
-            "Blue (Blueprint)": (37, 99, 235),
-            "Black": (20, 20, 20),
-            "White": (245, 245, 245),
-        }
-
-    with right_col:
-        if orig_w > 0 and orig_h > 0:
-            report = calculate_calligraphy_grid(
-                paper_size=target_paper,
-                orig_width=orig_w,
-                orig_height=orig_h,
-                grid_columns=int(num_cols),
-                margin_mm=float(margin_val),
+            buf = io.BytesIO()
+            gridded_preview.save(buf, format="PNG")
+            st.download_button(
+                label="Download Gridded Reference (PNG)",
+                data=buf.getvalue(),
+                file_name=f"calligraphy_grid_{target_paper}_{num_cols}cols.png",
+                mime="image/png",
+                type="primary",
+                use_container_width=True,
             )
-            st.markdown(report)
-
-            if cal_image is not None:
-                gridded_preview = draw_labeled_grid(cal_image, int(num_cols), line_color=color_map[grid_color_choice])
-                st.image(gridded_preview, caption="Labeled Reference Grid (A1, A2, B1...)", use_container_width=True)
-
-                buf = io.BytesIO()
-                gridded_preview.save(buf, format="PNG")
-                st.download_button(
-                    label="⬇️ Download Gridded Reference Image (PNG)",
-                    data=buf.getvalue(),
-                    file_name=f"calligraphy_grid_{target_paper}_{num_cols}cols.png",
-                    mime="image/png",
-                    type="primary",
-                    use_container_width=True,
-                )
