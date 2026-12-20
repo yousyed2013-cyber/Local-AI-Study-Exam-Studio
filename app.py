@@ -12,6 +12,7 @@ from agent import (
     PERSONAS,
     create_agent,
     search_web,
+    get_f1_data,
     get_youtube_transcript,
     organize_downloads,
     list_study_files,
@@ -23,7 +24,7 @@ HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "Hello! How can I help with your studies, math, or calligraphy today?"}
+    {"role": "assistant", "content": "Hello! How can I help with your studies, F1 stats, or calligraphy today?"}
 ]
 
 def format_latex(text: str) -> str:
@@ -254,7 +255,7 @@ st.markdown("""
 </style>
 <div class="claude-header">
     <h1><span class="sparkle">✦</span> Study & Calligraphy Studio</h1>
-    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • Proportional Grid Tools</p>
+    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • F1 Telemetry • Grid Tools</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -545,6 +546,8 @@ if user_prompt := st.chat_input("Message Studio..."):
     web_triggers = (
         "news", "latest", "current", "today", "movie", "acting", "actor",
         "release", "cast", "role", "marvel", "avengers", "doomsday",
+        "f1", "formula 1", "grand prix", "qualifying", "podium", "verstappen",
+        "hamilton", "leclerc", "norris", "piastri", "ferrari", "red bull", "mclaren", "mercedes",
         "2024", "2025", "2026", "who is", "who plays", "is rdj",
         "is ", "was ", "did ", "does ", "were "
     )
@@ -555,6 +558,18 @@ if user_prompt := st.chat_input("Message Studio..."):
             with st.status("Reading YouTube transcript...", expanded=False):
                 transcript_data = get_youtube_transcript(url_match.group(0))
                 prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
+
+    elif ("f1" in lower_q or "formula 1" in lower_q) and any(k in lower_q for k in ("standing", "standings", "table", "points", "schedule", "calendar", "races")):
+        cat = "schedule" if any(k in lower_q for k in ("schedule", "calendar", "races")) else ("constructors" if any(k in lower_q for k in ("constructor", "team")) else "drivers")
+        yr_match = re.search(r"\b(202[0-6])\b", lower_q)
+        season_arg = yr_match.group(1) if yr_match else "current"
+        with st.status("Fetching live F1 data...", expanded=False):
+            f1_table = get_f1_data(category=cat, season=season_arg)
+            prompt_to_send = (
+                f"Present this live Formula 1 data clearly to the user:\n\n"
+                f"{f1_table}\n\n"
+                f"User Question: {user_prompt}"
+            )
 
     elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
         with st.status("Searching the web...", expanded=False):

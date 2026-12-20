@@ -1,8 +1,10 @@
 import os
 import re
+import json
 import shutil
 import platform
 import subprocess
+import urllib.request
 from datetime import datetime
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
@@ -74,7 +76,7 @@ def unix_ocr(image_path: str) -> str:
             return completed.stdout.strip()
     return "Could not extract text from image with Tesseract."
 
-# --- Web, YouTube & Math Tools ---
+# --- Web, F1, YouTube & Math Tools ---
 
 @tool
 def search_web(query: str) -> str:
@@ -94,6 +96,76 @@ def search_wikipedia(topic: str) -> str:
         return wikipedia.summary(topic, sentences=4)
     except Exception as e:
         return f"Wikipedia lookup failed: {str(e)}"
+
+@tool
+def get_f1_data(category: str = "drivers", season: str = "current") -> str:
+    """
+    Fetches live Formula 1 standings or race schedule for any season (e.g., 'current', '2026', '2025').
+    'category' must be one of: 'drivers' (Driver Standings), 'constructors' (Team Standings), or 'schedule' (Race Calendar).
+    """
+    cat = category.strip().lower()
+    yr = season.strip().lower() if season.strip() else "current"
+    base_url = f"https://jolpi.ca{yr}"
+
+    endpoints = {
+        "drivers": f"{base_url}/driverStandings.json",
+        "constructors": f"{base_url}/constructorStandings.json",
+        "schedule": f"{base_url}.json",
+    }
+    url = endpoints.get(cat, endpoints["drivers"])
+
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "LocalStudyStudio/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        mr_data = data.get("MRData", {})
+
+        if cat == "drivers":
+            lists = mr_data.get("StandingsTable", {}).get("StandingsLists", [])
+            if not lists:
+                return f"No F1 driver standings found for '{yr}'. Try searching the web instead."
+            s_info = lists[0]
+            rows = [f"### 🏎️ F1 Driver Standings ({s_info.get('season')} — After Round {s_info.get('round')})\n"]
+            rows.append("| Pos | Driver | Team | Points | Wins |")
+            rows.append("| :--- | :--- | :--- | :--- | :--- |")
+            for item in s_info.get("DriverStandings", [])[:15]:
+                drv = item.get("Driver", {})
+                name = f"{drv.get('givenName', '')} {drv.get('familyName', '')}".strip()
+                team = item.get("Constructors", [{}])[0].get("name", "N/A")
+                rows.append(f"| {item.get('position')} | **{name}** | {team} | {item.get('points')} | {item.get('wins')} |")
+            return "\n".join(rows)
+
+        elif cat == "constructors":
+            lists = mr_data.get("StandingsTable", {}).get("StandingsLists", [])
+            if not lists:
+                return f"No F1 constructor standings found for '{yr}'."
+            s_info = lists[0]
+            rows = [f"### 🏆 F1 Constructor Standings ({s_info.get('season')} — After Round {s_info.get('round')})\n"]
+            rows.append("| Pos | Constructor | Points | Wins |")
+            rows.append("| :--- | :--- | :--- | :--- |")
+            for item in s_info.get("ConstructorStandings", []):
+                team = item.get("Constructor", {}).get("name", "N/A")
+                rows.append(f"| {item.get('position')} | **{team}** | {item.get('points')} | {item.get('wins')} |")
+            return "\n".join(rows)
+
+        elif cat == "schedule":
+            races = mr_data.get("RaceTable", {}).get("Races", [])
+            if not races:
+                return f"No F1 race schedule found for '{yr}'."
+            rows = [f"### 📅 F1 Race Schedule ({races[0].get('season')})\n"]
+            rows.append("| Rd | Grand Prix | Circuit | Date |")
+            rows.append("| :--- | :--- | :--- | :--- |")
+            for r in races:
+                circuit = r.get("Circuit", {}).get("circuitName", "")
+                rows.append(f"| {r.get('round')} | **{r.get('raceName')}** | {circuit} | {r.get('date')} |")
+            return "\n".join(rows)
+
+        return "Invalid F1 category. Choose 'drivers', 'constructors', or 'schedule'."
+
+    except Exception as e:
+        fallback = search_web(f"Formula 1 {yr} {cat} standings schedule")
+        return f"*(Live F1 API unavailable: {e} — showing web results)*\n\n{fallback}"
 
 @tool
 def get_youtube_transcript(video_url: str) -> str:
@@ -168,7 +240,6 @@ def calculate_calligraphy_grid(
     if orig_width <= 0 or orig_height <= 0:
         return "Please provide positive original width and height values, or a valid reference image filename."
 
-    # Auto-select Portrait or Landscape orientation to maximize paper usage
     short_side, long_side = a_sizes[p_key]
     if orig_width > orig_height:
         paper_w, paper_h = long_side, short_side
@@ -182,16 +253,13 @@ def calculate_calligraphy_grid(
     if drawable_w <= 0 or drawable_h <= 0:
         return "Margin is too large for the selected paper size."
 
-    # Proportional scaling (prevents any letter distortion)
     scale = min(drawable_w / orig_width, drawable_h / orig_height)
     final_w = orig_width * scale
     final_h = orig_height * scale
 
-    # Exact centering margins on the physical paper
     left_right_margin = (paper_w - final_w) / 2.0
     top_bottom_margin = (paper_h - final_h) / 2.0
 
-    # Perfect square grid calculations
     orig_cell = orig_width / grid_columns
     num_rows = orig_height / orig_cell
     full_rows = int(num_rows)
@@ -200,7 +268,6 @@ def calculate_calligraphy_grid(
     target_cell_mm = final_w / grid_columns
     partial_row_mm = partial_row_ratio * target_cell_mm
 
-    # Draw the matching grid onto a copy of the reference image if provided
     grid_img_msg = ""
     if img_path:
         with Image.open(img_path).convert("RGB") as im:
@@ -383,6 +450,12 @@ PERSONAS = {
         "verify Arabic phrasing and tashkeel (harakat), and advise on qalam nib angles and nuqta proportions. "
         "Always call calculate_calligraphy_grid whenever the user asks for grid measurements or scaling onto A0–A5 paper."
     ),
+    "🏎️ F1 Race Engineer": (
+        "You are a veteran Formula 1 Race Engineer and Motorsport Analyst. "
+        "Explain race strategy (undercuts, overcuts, tire compounds, safety car windows), "
+        "car aerodynamics and power unit tech clearly, and break down driver/team performance. "
+        "Always call get_f1_data when asked for F1 driver standings, constructor standings, or race schedules."
+    ),
     "🧒 ELI5 (Simple Analogies)": (
         "You are an expert at explaining complex university topics using simple, everyday analogies "
         "and beginner-friendly language. Avoid heavy jargon unless you define it simply."
@@ -401,6 +474,7 @@ BASE_TOOL_RULES = (
     "\n\nFormatting & Tool Rules:\n"
     "- Whenever writing mathematical formulas, equations, fractions, integrals, exponents, or algebraic steps, "
     "ALWAYS format them using LaTeX: use single dollar signs $...$ for inline math and double dollar signs $$...$$ on separate lines for display equations.\n"
+    "- Use get_f1_data when the user asks for F1 driver standings, constructor/team standings, or the Formula 1 race schedule.\n"
     "- Use calculate_calligraphy_grid when asked to scale calligraphy or calculate grid measurements for A0-A5 paper.\n"
     "- Use read_study_file, search_in_pdf, list_study_files, save_notes, or organize_downloads ONLY when the user mentions files or organizing Downloads.\n"
     "- Use solve_math for exact calculations, equations, derivatives, or integrals.\n"
@@ -408,6 +482,7 @@ BASE_TOOL_RULES = (
 )
 
 TOOLS = [
+    get_f1_data,
     calculate_calligraphy_grid,
     search_web,
     search_wikipedia,
@@ -439,8 +514,8 @@ if __name__ == "__main__":
     agent = create_agent()
 
     print("=" * 68)
-    print(f"Ultimate Local Study & Calligraphy Assistant (Folder: {STUDY_FOLDER})")
-    print("Tools: Calligraphy Grid, PDF/Office/OCR, YouTube, SymPy Math, Web")
+    print(f"Ultimate Local Study, Calligraphy & F1 Assistant (Folder: {STUDY_FOLDER})")
+    print("Tools: Live F1 Standings, Calligraphy Grid, PDF/OCR, YouTube, SymPy Math")
     print("Commands: '/search <query>' | '/clear' (reset memory) | 'exit'")
     print("=" * 68)
 
@@ -451,7 +526,7 @@ if __name__ == "__main__":
                 continue
 
             if user_input.lower() in {"exit", "quit", "bye"}:
-                print("Good luck with your studies and calligraphy!")
+                print("Good luck with your studies!")
                 break
 
             if user_input.lower() == "/clear":
@@ -459,7 +534,6 @@ if __name__ == "__main__":
                 print("[Memory cleared—started a fresh conversation!]")
                 continue
 
-            # Auto-fetch YouTube transcript if a link is pasted
             if "youtube.com" in user_input or "youtu.be/" in user_input:
                 url_match = re.search(r"https?://\S+", user_input)
                 if url_match:
@@ -467,10 +541,15 @@ if __name__ == "__main__":
                     transcript_data = get_youtube_transcript(url_match.group(0))
                     user_input = f"{transcript_data}\n\nUser Request: {user_input}"
 
-            # Auto-search live web for current events/movies/news
             lower_q = user_input.lower()
-            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5")
-            web_triggers = ("/search ", "news", "latest", "current", "today", "movie", "acting", "actor", "release", "2024", "2025", "2026", "who is")
+            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation")
+            web_triggers = (
+                "/search ", "news", "latest", "current", "today", "movie", "acting", "actor",
+                "release", "cast", "role", "marvel", "avengers", "doomsday",
+                "f1", "formula 1", "grand prix", "qualifying", "podium", "verstappen",
+                "hamilton", "leclerc", "norris", "piastri", "ferrari", "red bull", "mclaren", "mercedes",
+                "2024", "2025", "2026", "who is", "who plays", "is rdj", "is ", "was ", "did ", "does ", "were "
+            )
 
             prompt_to_send = user_input
             if lower_q.startswith("/search ") or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
@@ -478,7 +557,7 @@ if __name__ == "__main__":
                 print("[Searching live web...]")
                 live_results = search_web(clean_query)
                 prompt_to_send = (
-                    f"Use these live web search results to answer the user's question accurately:\n\n"
+                    f"Ignore any unrelated earlier topics. Answer ONLY the current question using these live results:\n\n"
                     f"{live_results}\n\n"
                     f"User Question: {clean_query}"
                 )
@@ -491,5 +570,5 @@ if __name__ == "__main__":
             print()
 
         except KeyboardInterrupt:
-            print("\nGood luck with your studies and calligraphy!")
+            print("\nGood luck with your studies!")
             break
