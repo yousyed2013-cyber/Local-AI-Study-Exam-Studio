@@ -134,8 +134,11 @@ st.markdown("""
 <style>
     @import url('https://googleapis.com');
 
-    /* Clean up default Streamlit chrome */
+    /* Clean up default Streamlit chrome & keep top bar transparent */
     #MainMenu {visibility: hidden;}
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
     header [data-testid="stToolbar"] {display: none;}
     footer {visibility: hidden;}
 
@@ -144,10 +147,10 @@ st.markdown("""
         letter-spacing: -0.015em;
     }
 
-    /* Slightly wider container to accommodate monospace character width */
+    /* Centered reading container with generous top clearance below transparent header */
     .block-container {
         max-width: 880px;
-        padding-top: 1.75rem;
+        padding-top: 3.8rem !important;
         padding-bottom: 5rem;
     }
 
@@ -160,9 +163,10 @@ st.markdown("""
         font-family: 'JetBrains Mono', monospace;
         font-weight: 600;
         font-size: 1.65rem;
+        line-height: 1.3;
         color: #ECEBE4;
         letter-spacing: -0.03em;
-        margin-bottom: 0.3rem;
+        margin-bottom: 0.35rem;
     }
     .claude-header .sparkle {
         color: #D97757;
