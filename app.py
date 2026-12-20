@@ -23,7 +23,7 @@ HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "Hi! Pick a Study Persona on the left, upload a file, or try the **Flashcard Studio** and **Calligraphy Grid Builder** tabs above!"}
+    {"role": "assistant", "content": "As-salamu alaykum! Pick a Study Persona on the left, upload a file, or try the **Flashcard Studio** and **Calligraphy Grid Builder** tabs above."}
 ]
 
 def format_latex(text: str) -> str:
@@ -118,7 +118,6 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(220, 38, 38
 
     draw.rectangle([(0, 0), (w - 1, h - 1)], outline=line_color, width=lw * 2)
 
-    # Add subtle coordinate tags in the top-left corner of each square
     for r in range(rows + 1):
         row_label = chr(65 + (r % 26)) if r < 26 else f"A{r-25}"
         for c in range(cols):
@@ -128,10 +127,64 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(220, 38, 38
                 draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
     return im
 
-# --- Page Config ---
-st.set_page_config(page_title="Local AI Study & Calligraphy Studio", page_icon="🎓", layout="wide")
-st.title("🎓 Local AI Study & Calligraphy Studio")
-st.caption("Live Streaming • LaTeX Math • Flashcard Studio • Calligraphy Grid Builder • 100% Local Ollama")
+# --- Page Config & Custom Studio CSS ---
+st.set_page_config(page_title="Local AI Study & Calligraphy Studio", page_icon="✒️", layout="wide")
+
+st.markdown("""
+<style>
+    /* Hide default Streamlit deploy bar & footer clutter */
+    #MainMenu {visibility: hidden;}
+    header [data-testid="stToolbar"] {display: none;}
+    footer {visibility: hidden;}
+
+    /* Custom gradient header accent */
+    .studio-banner {
+        background: linear-gradient(135deg, #0F292E 0%, #132030 60%, #1E293B 100%);
+        border: 1px solid rgba(212, 175, 55, 0.35);
+        border-radius: 16px;
+        padding: 18px 24px;
+        margin-bottom: 18px;
+    }
+    .studio-banner h1 {
+        margin: 0;
+        font-size: 1.75rem;
+        color: #F8FAFC;
+    }
+    .studio-banner p {
+        margin: 4px 0 0 0;
+        color: #D4AF37;
+        font-size: 0.92rem;
+    }
+
+    /* Sleek chat message cards */
+    [data-testid="stChatMessage"] {
+        background-color: #132030;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 14px;
+        padding: 14px 18px;
+        margin-bottom: 10px;
+    }
+
+    /* Rounded buttons & tabs */
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 10px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 10px 10px 0 0;
+        padding: 10px 18px;
+        font-weight: 600;
+    }
+</style>
+<div class="studio-banner">
+    <h1>✒️ Local AI Study & Calligraphy Studio</h1>
+    <p>100% Offline Ollama (Llama 3.2) • Strands Agents • LaTeX Math • Flashcards • Proportional Grid Builder</p>
+</div>
+""", unsafe_allow_html=True)
 
 # --- Initialize Session State ---
 if "persona" not in st.session_state:
