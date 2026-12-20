@@ -393,7 +393,11 @@ with tab_chat:
         prompt_to_send = user_prompt
         lower_q = user_prompt.lower()
         file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5")
-        web_triggers = ("news", "latest", "current", "today", "movie", "acting", "actor", "release", "2024", "2025", "2026", "who is")
+        web_triggers = (
+            "news", "latest", "current", "today", "movie", "acting", "actor",
+            "release", "cast", "role", "marvel", "avengers", "doomsday",
+            "2024", "2025", "2026", "who is", "who plays", "is rdj"
+        )
 
         if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
             url_match = re.search(r"https?://\S+", user_prompt)
@@ -406,9 +410,9 @@ with tab_chat:
             with st.status("Searching the web...", expanded=False):
                 live_results = search_web(user_prompt)
                 prompt_to_send = (
-                    f"Use these live web search results to answer accurately:\n\n"
+                    f"Ignore any unrelated earlier topics. Answer ONLY the current question below using these live web search results:\n\n"
                     f"{live_results}\n\n"
-                    f"User Question: {user_prompt}"
+                    f"Current Question: {user_prompt}"
                 )
 
         with st.chat_message("assistant", avatar="✨"):
