@@ -389,7 +389,7 @@ st.markdown("""
 </style>
 <div class="matrix-header">
     <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.2 ]</h1>
-    <p>NODE: OLLAMA-LOCAL // STRANDS-SDK // SYMPY-LATEX // F1-TELEMETRY // GRID-OPTICS</p>
+    <p>NODE: OLLAMA-LOCAL // CTX: 8192 // SYMPY-LATEX // F1-TELEMETRY // GRID-OPTICS</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -558,7 +558,7 @@ with tab_flash:
                     f"Format EVERY card strictly as:\n"
                     f"Q: <question>\n"
                     f"A: <short clear answer>\n\n"
-                    f"Material:\n{context_text[:2500]}"
+                    f"Material:\n{context_text[:3000]}"
                 )
                 raw_output = str(flash_agent(prompt))
                 pairs = re.findall(r"Q:\s*(.+?)\nA:\s*(.+?)(?=\nQ:|\Z)", raw_output, flags=re.DOTALL)
@@ -722,7 +722,7 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    explicit_file = re.search(r"([\w\-. ]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_prompt, flags=re.IGNORECASE)
+    explicit_file = re.search(r"([\w\-. &()]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_prompt, flags=re.IGNORECASE)
     target_doc = explicit_file.group(1).strip() if explicit_file else (
         st.session_state.active_file if st.session_state.get("active_file") and any(
             k in lower_q for k in ("this file", "this pdf", "this doc", "this slide", "this image", "attached", "summarize it", "read it", "explain it")
@@ -736,7 +736,7 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         with st.status(f"READING FILE: {target_doc}...", expanded=False):
             file_content = read_study_file(target_doc, start=p_start, end=p_end)
             prompt_to_send = (
-                f"Use the extracted content from '{target_doc}' below to answer concisely:\n\n"
+                f"Answer the exact questions in the extracted content from '{target_doc}' below:\n\n"
                 f"{file_content}\n\n"
                 f"User Request: {user_prompt}"
             )
@@ -768,6 +768,10 @@ if user_prompt := st.chat_input("> Enter command or query..."):
                 f"{live_results}\n\n"
                 f"Current Question: {user_prompt}"
             )
+
+    # Automatic sliding-window memory (keeps last 12 turns active so long chats never overflow)
+    if len(st.session_state.agent.messages) > 12:
+        st.session_state.agent.messages = st.session_state.agent.messages[-12:]
 
     with tab_chat:
         with st.chat_message("assistant", avatar="🟩"):

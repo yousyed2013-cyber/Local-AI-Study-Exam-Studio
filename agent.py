@@ -178,7 +178,7 @@ def get_youtube_transcript(video_url: str) -> str:
         ytt_api = YouTubeTranscriptApi()
         transcript = ytt_api.fetch(video_id)
         full_text = " ".join(snippet.text for snippet in transcript)
-        return f"--- YouTube Transcript ({video_id}) ---\n{full_text[:2500]}"
+        return f"--- YouTube Transcript ({video_id}) ---\n{full_text[:3500]}"
     except Exception as e:
         return f"Could not fetch YouTube transcript: {str(e)}"
 
@@ -303,7 +303,7 @@ def calculate_calligraphy_grid(
         f"{grid_img_msg}"
     )
 
-# --- Local Study & Productivity File Tools (Fast 1,800-char Trim for CPU Speed) ---
+# --- Local Study & Productivity File Tools ---
 
 @tool
 def list_study_files() -> list[str]:
@@ -327,7 +327,7 @@ def search_in_pdf(filename: str, keyword: str) -> str:
             text = page.extract_text() or ""
             if kw_lower in text.lower():
                 pos = text.lower().find(kw_lower)
-                snippet = text[max(0, pos - 100):min(len(text), pos + 200)].replace("\n", " ")
+                snippet = text[max(0, pos - 120):min(len(text), pos + 250)].replace("\n", " ")
                 matches.append(f"Page {idx + 1}: ...{snippet}...")
                 if len(matches) >= 5:
                     break
@@ -340,7 +340,7 @@ def search_in_pdf(filename: str, keyword: str) -> str:
 @tool
 def read_study_file(filename: str, start: int = 1, end: int = 2) -> str:
     """
-    Reads content from PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), text, or images (.png/.jpg).
+    Reads content from PDF, Word (.docx including tables), PowerPoint (.pptx), Excel (.xlsx), text, or images (.png/.jpg).
     For PDFs and PowerPoints, 'start' and 'end' specify page/slide numbers (1-indexed, keep to 1-2 for speed).
     """
     filepath = resolve_path(filename)
@@ -356,7 +356,7 @@ def read_study_file(filename: str, start: int = 1, end: int = 2) -> str:
                 f"--- Page {i+1}/{total} ---\n{reader.pages[i].extract_text()}"
                 for i in range(max(0, start - 1), min(total, end))
             ]
-            return "\n".join(pages)[:1800]
+            return "\n".join(pages)[:3500]
 
         elif ext == ".pptx":
             prs = Presentation(filepath)
@@ -365,20 +365,25 @@ def read_study_file(filename: str, start: int = 1, end: int = 2) -> str:
             for i in range(max(0, start - 1), min(total, end)):
                 texts = [shape.text for shape in prs.slides[i].shapes if shape.has_text_frame]
                 slides.append(f"--- Slide {i+1}/{total} ---\n" + "\n".join(texts))
-            return "\n".join(slides)[:1800]
+            return "\n".join(slides)[:3500]
 
         elif ext == ".docx":
             doc = Document(filepath)
-            full_text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
-            return full_text[:1800]
+            parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+            for table in doc.tables:
+                for row in table.rows:
+                    row_txt = " | ".join(cell.text.strip().replace("\n", " ") for cell in row.cells)
+                    if row_txt.strip(" |"):
+                        parts.append(row_txt)
+            return "\n".join(parts)[:3500]
 
         elif ext == ".xlsx":
             wb = openpyxl.load_workbook(filepath, data_only=True)
             sheet = wb.active
             rows = []
-            for row in list(sheet.iter_rows(values_only=True))[:25]:
+            for row in list(sheet.iter_rows(values_only=True))[:40]:
                 rows.append(" | ".join(str(cell) if cell is not None else "" for cell in row))
-            return (f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows))[:1800]
+            return (f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows))[:3500]
 
         elif ext in {".png", ".jpg", ".jpeg"}:
             if platform.system() == "Windows":
@@ -387,11 +392,11 @@ def read_study_file(filename: str, start: int = 1, end: int = 2) -> str:
                 extracted = unix_ocr(filepath)
             if not extracted:
                 return "No readable text found in that image."
-            return f"--- Text Extracted from Image ---\n{extracted[:1800]}"
+            return f"--- Text Extracted from Image ---\n{extracted[:3500]}"
 
         elif ext in {".txt", ".md"}:
             with open(filepath, "r", encoding="utf-8") as f:
-                return f.read()[:1800]
+                return f.read()[:3500]
 
         else:
             return f"Unsupported file format: {ext}"
@@ -501,7 +506,7 @@ def create_agent(persona_name: str = "🎓 Balanced Study Tutor", silent_console
         host="http://localhost:11434",
         model_id="llama3.2",
         keep_alive="30m",
-        options={"num_ctx": 2048}
+        options={"num_ctx": 8192}
     )
     sys_prompt = PERSONAS.get(persona_name, PERSONAS["🎓 Balanced Study Tutor"]) + BASE_TOOL_RULES
     if silent_console:
@@ -511,7 +516,6 @@ def create_agent(persona_name: str = "🎓 Balanced Study Tutor", silent_console
 # --- Interactive Terminal Loop (Only runs when executing agent.py directly) ---
 
 if __name__ == "__main__":
-    # Matrix Phosphor ANSI Colors
     G_BRIGHT = "\033[92m"
     G_DARK = "\033[32m"
     G_BOLD = "\033[1;92m"
@@ -524,15 +528,15 @@ if __name__ == "__main__":
 
     print(f"{G_BOLD}" + "=" * 72)
     print("  [ STUDY & CALLIGRAPHY MAINFRAME // CLI v3.2 ]")
-    print(f"  NODE: OLLAMA-LOCAL // DIR: {STUDY_FOLDER}")
+    print(f"  NODE: OLLAMA-LOCAL // CTX: 8192 // DIR: {STUDY_FOLDER}")
     print(f"  ACTIVE PERSONA: {current_persona}")
     print("-" * 72)
     print("  COMMANDS:")
-    print("    /persona              -> Switch AI Persona (Tutor, Calligraphy, F1, etc.)")
+    print("    /persona                     -> Switch AI Persona")
     print("    /f1 [drivers|teams|schedule] -> Instant live F1 standings/calendar")
-    print("    /search <query>       -> Force live DuckDuckGo web search")
-    print("    /clear                -> Reset conversation memory")
-    print("    exit                  -> Terminate session")
+    print("    /search <query>              -> Force live DuckDuckGo web search")
+    print("    /clear                       -> Reset conversation memory")
+    print("    exit                         -> Terminate session")
     print("=" * 72 + f"{RESET}")
 
     while True:
@@ -552,7 +556,6 @@ if __name__ == "__main__":
                 print(f"{G_DARK}[MEMORY PURGED — FRESH SESSION INITIALIZED]{RESET}")
                 continue
 
-            # Switch Personas interactively
             if lower_q == "/persona":
                 print(f"\n{G_DARK}// SELECT MODULE:{RESET}")
                 for idx, p_name in enumerate(persona_list, 1):
@@ -567,7 +570,6 @@ if __name__ == "__main__":
                     print(f"{G_DARK}[INVALID SELECTION — KEEPING {current_persona}]{RESET}")
                 continue
 
-            # Instant F1 telemetry command
             if lower_q.startswith("/f1"):
                 parts = lower_q.split()
                 sub = parts[1] if len(parts) > 1 else "drivers"
@@ -586,8 +588,7 @@ if __name__ == "__main__":
                 "2024", "2025", "2026", "who is", "who plays", "is rdj", "is ", "was ", "did ", "does ", "were "
             )
 
-            # 1. Fast direct filename detection
-            explicit_file = re.search(r"([\w\-. ]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_input, flags=re.IGNORECASE)
+            explicit_file = re.search(r"([\w\-. &()]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_input, flags=re.IGNORECASE)
             if explicit_file:
                 target_doc = explicit_file.group(1).strip()
                 page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
@@ -596,12 +597,11 @@ if __name__ == "__main__":
                 print(f"{G_DARK}[READING FILE: {target_doc}...]{RESET}")
                 file_content = read_study_file(target_doc, start=p_start, end=p_end)
                 prompt_to_send = (
-                    f"Use the extracted content from '{target_doc}' below to answer concisely:\n\n"
+                    f"Answer the exact questions in the extracted content from '{target_doc}' below:\n\n"
                     f"{file_content}\n\n"
                     f"User Request: {user_input}"
                 )
 
-            # 2. YouTube transcript auto-fetch
             elif "youtube.com" in user_input or "youtu.be/" in user_input:
                 url_match = re.search(r"https?://\S+", user_input)
                 if url_match:
@@ -609,7 +609,6 @@ if __name__ == "__main__":
                     transcript_data = get_youtube_transcript(url_match.group(0))
                     prompt_to_send = f"{transcript_data}\n\nUser Request: {user_input}"
 
-            # 3. Live web search
             elif lower_q.startswith("/search ") or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
                 clean_query = user_input[8:].strip() if lower_q.startswith("/search ") else user_input
                 print(f"{G_DARK}[QUERYING LIVE NETWORK...]{RESET}")
@@ -619,6 +618,10 @@ if __name__ == "__main__":
                     f"{live_results}\n\n"
                     f"User Question: {clean_query}"
                 )
+
+            # Sliding-window active memory (keeps last 12 turns fast in RAM)
+            if len(agent.messages) > 12:
+                agent.messages = agent.messages[-12:]
 
             print(f"\n{G_BOLD}MAINFRAME > {G_BRIGHT}", end="")
             try:
