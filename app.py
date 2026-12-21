@@ -263,6 +263,9 @@ st.markdown("""
 if "persona" not in st.session_state:
     st.session_state.persona = "🎓 Balanced Study Tutor"
 
+if "active_file" not in st.session_state:
+    st.session_state.active_file = ""
+
 if "flashcards" not in st.session_state:
     st.session_state.flashcards = []
     st.session_state.card_idx = 0
@@ -367,6 +370,7 @@ with st.sidebar:
         save_path = os.path.join(STUDY_FOLDER, uploaded_file.name)
         with open(save_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
+        st.session_state.active_file = uploaded_file.name
         st.success(f"Attached `{uploaded_file.name}`")
 
     force_web = st.checkbox("Web search", value=False)
@@ -420,7 +424,7 @@ with tab_flash:
                     f"Format EVERY card strictly as:\n"
                     f"Q: <question>\n"
                     f"A: <short clear answer>\n\n"
-                    f"Material:\n{context_text[:3000]}"
+                    f"Material:\n{context_text[:2500]}"
                 )
                 raw_output = str(flash_agent(prompt))
                 pairs = re.findall(r"Q:\s*(.+?)\nA:\s*(.+?)(?=\nQ:|\Z)", raw_output, flags=re.DOTALL)
@@ -585,13 +589,35 @@ if user_prompt := st.chat_input("Message Studio..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    if "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
+    # 1. Fast direct filename detection (skips slow double LLM tool round-trip)
+    explicit_file = re.search(r"([\w\-. ]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_prompt, flags=re.IGNORECASE)
+    target_doc = explicit_file.group(1).strip() if explicit_file else (
+        st.session_state.active_file if st.session_state.get("active_file") and any(
+            k in lower_q for k in ("this file", "this pdf", "this doc", "this slide", "this image", "attached", "summarize it", "read it", "explain it")
+        ) else ""
+    )
+
+    if target_doc:
+        page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
+        p_start = page_nums[0] if page_nums else 1
+        p_end = page_nums[1] if len(page_nums) > 1 else p_start + 1
+        with st.status(f"Reading {target_doc}...", expanded=False):
+            file_content = read_study_file(target_doc, start=p_start, end=p_end)
+            prompt_to_send = (
+                f"Use the extracted content from '{target_doc}' below to answer concisely:\n\n"
+                f"{file_content}\n\n"
+                f"User Request: {user_prompt}"
+            )
+
+    # 2. YouTube transcript auto-fetch
+    elif "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
         url_match = re.search(r"https?://\S+", user_prompt)
         if url_match:
             with st.status("Reading YouTube transcript...", expanded=False):
                 transcript_data = get_youtube_transcript(url_match.group(0))
                 prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
 
+    # 3. Live F1 data auto-fetch
     elif ("f1" in lower_q or "formula 1" in lower_q) and any(k in lower_q for k in ("standing", "standings", "table", "points", "schedule", "calendar", "races")):
         cat = "schedule" if any(k in lower_q for k in ("schedule", "calendar", "races")) else ("constructors" if any(k in lower_q for k in ("constructor", "team")) else "drivers")
         yr_match = re.search(r"\b(202[0-6])\b", lower_q)
@@ -604,6 +630,7 @@ if user_prompt := st.chat_input("Message Studio..."):
                 f"User Question: {user_prompt}"
             )
 
+    # 4. Live web search auto-fetch
     elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
         with st.status("Searching the web...", expanded=False):
             live_results = search_web(user_prompt)

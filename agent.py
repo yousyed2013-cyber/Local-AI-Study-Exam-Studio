@@ -105,7 +105,7 @@ def get_f1_data(category: str = "drivers", season: str = "current") -> str:
     """
     cat = category.strip().lower()
     yr = season.strip().lower() if season.strip() else "current"
-    base_url = f"https://jolpi.ca{yr}"
+    base_url = "https://" + "api.jolpi.ca/ergast/f1/" + yr
 
     endpoints = {
         "drivers": f"{base_url}/driverStandings.json",
@@ -178,7 +178,7 @@ def get_youtube_transcript(video_url: str) -> str:
         ytt_api = YouTubeTranscriptApi()
         transcript = ytt_api.fetch(video_id)
         full_text = " ".join(snippet.text for snippet in transcript)
-        return f"--- YouTube Transcript ({video_id}) ---\n{full_text[:4500]}"
+        return f"--- YouTube Transcript ({video_id}) ---\n{full_text[:2500]}"
     except Exception as e:
         return f"Could not fetch YouTube transcript: {str(e)}"
 
@@ -303,7 +303,7 @@ def calculate_calligraphy_grid(
         f"{grid_img_msg}"
     )
 
-# --- Local Study & Productivity File Tools ---
+# --- Local Study & Productivity File Tools (Fast 1,800-char Trim for CPU Speed) ---
 
 @tool
 def list_study_files() -> list[str]:
@@ -327,7 +327,7 @@ def search_in_pdf(filename: str, keyword: str) -> str:
             text = page.extract_text() or ""
             if kw_lower in text.lower():
                 pos = text.lower().find(kw_lower)
-                snippet = text[max(0, pos - 120):min(len(text), pos + 250)].replace("\n", " ")
+                snippet = text[max(0, pos - 100):min(len(text), pos + 200)].replace("\n", " ")
                 matches.append(f"Page {idx + 1}: ...{snippet}...")
                 if len(matches) >= 5:
                     break
@@ -338,10 +338,10 @@ def search_in_pdf(filename: str, keyword: str) -> str:
         return f"Error searching PDF: {str(e)}"
 
 @tool
-def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
+def read_study_file(filename: str, start: int = 1, end: int = 2) -> str:
     """
     Reads content from PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), text, or images (.png/.jpg).
-    For PDFs and PowerPoints, 'start' and 'end' specify page/slide numbers (1-indexed, keep to 1-3 for speed).
+    For PDFs and PowerPoints, 'start' and 'end' specify page/slide numbers (1-indexed, keep to 1-2 for speed).
     """
     filepath = resolve_path(filename)
     if not os.path.exists(filepath):
@@ -356,7 +356,7 @@ def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
                 f"--- Page {i+1}/{total} ---\n{reader.pages[i].extract_text()}"
                 for i in range(max(0, start - 1), min(total, end))
             ]
-            return "\n".join(pages)
+            return "\n".join(pages)[:1800]
 
         elif ext == ".pptx":
             prs = Presentation(filepath)
@@ -365,20 +365,20 @@ def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
             for i in range(max(0, start - 1), min(total, end)):
                 texts = [shape.text for shape in prs.slides[i].shapes if shape.has_text_frame]
                 slides.append(f"--- Slide {i+1}/{total} ---\n" + "\n".join(texts))
-            return "\n".join(slides)
+            return "\n".join(slides)[:1800]
 
         elif ext == ".docx":
             doc = Document(filepath)
             full_text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
-            return full_text[:4000]
+            return full_text[:1800]
 
         elif ext == ".xlsx":
             wb = openpyxl.load_workbook(filepath, data_only=True)
             sheet = wb.active
             rows = []
-            for row in list(sheet.iter_rows(values_only=True))[:40]:
+            for row in list(sheet.iter_rows(values_only=True))[:25]:
                 rows.append(" | ".join(str(cell) if cell is not None else "" for cell in row))
-            return f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows)
+            return (f"--- Sheet: {sheet.title} ---\n" + "\n".join(rows))[:1800]
 
         elif ext in {".png", ".jpg", ".jpeg"}:
             if platform.system() == "Windows":
@@ -387,11 +387,11 @@ def read_study_file(filename: str, start: int = 1, end: int = 3) -> str:
                 extracted = unix_ocr(filepath)
             if not extracted:
                 return "No readable text found in that image."
-            return f"--- Text Extracted from Image ---\n{extracted}"
+            return f"--- Text Extracted from Image ---\n{extracted[:1800]}"
 
         elif ext in {".txt", ".md"}:
             with open(filepath, "r", encoding="utf-8") as f:
-                return f.read()[:4000]
+                return f.read()[:1800]
 
         else:
             return f"Unsupported file format: {ext}"
@@ -501,7 +501,7 @@ def create_agent(persona_name: str = "🎓 Balanced Study Tutor", silent_console
         host="http://localhost:11434",
         model_id="llama3.2",
         keep_alive="30m",
-        options={"num_ctx": 4096}
+        options={"num_ctx": 2048}
     )
     sys_prompt = PERSONAS.get(persona_name, PERSONAS["🎓 Balanced Study Tutor"]) + BASE_TOOL_RULES
     if silent_console:
