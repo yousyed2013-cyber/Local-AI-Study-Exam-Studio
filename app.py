@@ -130,7 +130,12 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(0, 255, 65)
     return im
 
 # --- Page Config & Matrix Green Phosphor Terminal CSS ---
-st.set_page_config(page_title="MATRIX // Local Study Terminal", page_icon="🟩", layout="wide")
+st.set_page_config(
+    page_title="MATRIX // Local Study Terminal",
+    page_icon="🟩",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 # Inject animated falling Matrix digital rain canvas into parent document background
 components.html("""
@@ -197,12 +202,21 @@ st.markdown("""
         background: transparent !important;
     }
 
-    /* Clean up default Streamlit chrome & keep top bar transparent */
+    /* Hide only Deploy button & footer while keeping sidebar toggle button visible & clickable */
     #MainMenu {visibility: hidden;}
+    [data-testid="stAppDeployButton"] {display: none;}
     header[data-testid="stHeader"] {
         background: transparent !important;
+        z-index: 9998 !important;
     }
-    header [data-testid="stToolbar"] {display: none;}
+    [data-testid="stSidebarCollapsedControl"],
+    [data-testid="stExpandSidebarButton"],
+    [data-testid="stSidebarCollapseButton"] {
+        visibility: visible !important;
+        display: flex !important;
+        color: #00FF41 !important;
+        z-index: 10000 !important;
+    }
     footer {visibility: hidden;}
 
     /* Subtle CRT scanline overlay across the screen */
@@ -262,9 +276,9 @@ st.markdown("""
 
     /* Sidebar terminal border & phosphor styling */
     [data-testid="stSidebar"] {
-        background-color: rgba(7, 13, 7, 0.92) !important;
+        background-color: rgba(7, 13, 7, 0.94) !important;
         border-right: 1px solid #005A14;
-        z-index: 2;
+        z-index: 9997 !important;
     }
     [data-testid="stSidebar"] p, [data-testid="stSidebar"] label, [data-testid="stSidebar"] span {
         color: #00FF41 !important;
