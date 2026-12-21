@@ -558,7 +558,7 @@ with tab_flash:
                     f"Format EVERY card strictly as:\n"
                     f"Q: <question>\n"
                     f"A: <short clear answer>\n\n"
-                    f"Material:\n{context_text[:3000]}"
+                    f"Material:\n{context_text[:3500]}"
                 )
                 raw_output = str(flash_agent(prompt))
                 pairs = re.findall(r"Q:\s*(.+?)\nA:\s*(.+?)(?=\nQ:|\Z)", raw_output, flags=re.DOTALL)
@@ -722,12 +722,20 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    explicit_file = re.search(r"([\w\-. &()]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_prompt, flags=re.IGNORECASE)
-    target_doc = explicit_file.group(1).strip() if explicit_file else (
-        st.session_state.active_file if st.session_state.get("active_file") and any(
-            k in lower_q for k in ("this file", "this pdf", "this doc", "this slide", "this image", "attached", "summarize it", "read it", "explain it")
-        ) else ""
-    )
+    # Smart fuzzy file resolver: matches actual files in Downloads (with or without extension)
+    target_doc = ""
+    available_files = list_study_files()
+
+    for fname in available_files:
+        base_no_ext = os.path.splitext(fname)[0].lower()
+        if fname.lower() in lower_q or (len(base_no_ext) > 5 and base_no_ext in lower_q):
+            target_doc = fname
+            break
+
+    if not target_doc and st.session_state.get("active_file") and any(
+        k in lower_q for k in ("this file", "this pdf", "this doc", "this slide", "this image", "attached", "worksheet", "summarize", "read", "explain", "answer", "questions")
+    ):
+        target_doc = st.session_state.active_file
 
     if target_doc:
         page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
@@ -736,8 +744,11 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         with st.status(f"READING FILE: {target_doc}...", expanded=False):
             file_content = read_study_file(target_doc, start=p_start, end=p_end)
             prompt_to_send = (
-                f"Answer the exact questions in the extracted content from '{target_doc}' below:\n\n"
-                f"{file_content}\n\n"
+                f"STRICT RULE: Read ONLY the extracted document text below and answer the exact questions inside it. "
+                f"If the text says 'not found' or is empty, say so immediately—NEVER invent questions.\n\n"
+                f"=== EXTRACTED TEXT FROM '{target_doc}' ===\n"
+                f"{file_content}\n"
+                f"=== END OF DOCUMENT ===\n\n"
                 f"User Request: {user_prompt}"
             )
 
