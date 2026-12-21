@@ -521,6 +521,13 @@ tab_chat, tab_flash, tab_callig, tab_f1 = st.tabs([
 
 # ==================== TAB 1: CHAT HISTORY DISPLAY ====================
 with tab_chat:
+    available_files = list_study_files()
+    pinned_file = st.selectbox(
+        "MOUNTED FILE CONTEXT (AUTO-DETECT OR PICK FILE)",
+        ["Auto-detect from prompt"] + available_files,
+        index=0,
+    )
+
     for msg in st.session_state.messages:
         avatar = "🟩" if msg["role"] == "assistant" else "👤"
         with st.chat_message(msg["role"], avatar=avatar):
@@ -722,15 +729,28 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    # Smart fuzzy file resolver: matches actual files in Downloads (with or without extension)
+    # Smart fuzzy file resolver: dropdown selection -> exact filename -> token overlap -> sidebar upload
     target_doc = ""
-    available_files = list_study_files()
+    if pinned_file != "Auto-detect from prompt":
+        target_doc = pinned_file
 
-    for fname in available_files:
-        base_no_ext = os.path.splitext(fname)[0].lower()
-        if fname.lower() in lower_q or (len(base_no_ext) > 5 and base_no_ext in lower_q):
-            target_doc = fname
-            break
+    if not target_doc:
+        for fname in available_files:
+            base_no_ext = os.path.splitext(fname)[0].lower()
+            if fname.lower() in lower_q or (len(base_no_ext) > 5 and base_no_ext in lower_q):
+                target_doc = fname
+                break
+
+    if not target_doc:
+        stop_words = {"answer", "questions", "question", "file", "from", "downloads", "study", "docs", "read", "summarize", "explain", "what", "this", "help", "with"}
+        prompt_tokens = set(re.findall(r"[a-z0-9]{4,}", lower_q)) - stop_words
+        best_score = 0
+        for fname in available_files:
+            file_tokens = set(re.findall(r"[a-z0-9]{4,}", fname.lower()))
+            overlap = len(prompt_tokens & file_tokens)
+            if overlap >= 2 and overlap > best_score:
+                best_score = overlap
+                target_doc = fname
 
     if not target_doc and st.session_state.get("active_file") and any(
         k in lower_q for k in ("this file", "this pdf", "this doc", "this slide", "this image", "attached", "worksheet", "summarize", "read", "explain", "answer", "questions")
@@ -744,8 +764,7 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         with st.status(f"READING FILE: {target_doc}...", expanded=False):
             file_content = read_study_file(target_doc, start=p_start, end=p_end)
             prompt_to_send = (
-                f"STRICT RULE: Read ONLY the extracted document text below and answer the exact questions inside it. "
-                f"If the text says 'not found' or is empty, say so immediately—NEVER invent questions.\n\n"
+                f"Here is the full text of '{target_doc}'. Do NOT ask 'What is the first question?'—immediately answer EVERY question, table, and blank inside the document below:\n\n"
                 f"=== EXTRACTED TEXT FROM '{target_doc}' ===\n"
                 f"{file_content}\n"
                 f"=== END OF DOCUMENT ===\n\n"

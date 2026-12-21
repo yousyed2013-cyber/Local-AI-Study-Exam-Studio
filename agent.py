@@ -307,11 +307,22 @@ def calculate_calligraphy_grid(
 
 @tool
 def list_study_files() -> list[str]:
-    """Lists the 20 most recent PDF, Word, PowerPoint, Excel, text, and image files in Downloads."""
+    """Lists all PDF, Word, PowerPoint, Excel, text, and image files in Downloads and study subfolders."""
     exts = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", ".jpeg")
-    files = [f for f in os.listdir(STUDY_FOLDER) if f.lower().endswith(exts)]
-    files.sort(key=lambda x: os.path.getmtime(os.path.join(STUDY_FOLDER, x)), reverse=True)
-    return files[:20]
+    found = []
+    seen = set()
+    search_dirs = [STUDY_FOLDER] + [
+        os.path.join(STUDY_FOLDER, sub)
+        for sub in ("Study_PDFs", "Study_Docs", "Study_Slides", "Study_Sheets", "Study_Images")
+    ]
+    for folder in search_dirs:
+        if os.path.isdir(folder):
+            for f in os.listdir(folder):
+                if f.lower().endswith(exts) and f not in seen:
+                    seen.add(f)
+                    found.append((os.path.getmtime(os.path.join(folder, f)), f))
+    found.sort(key=lambda x: x[0], reverse=True)
+    return [f for _, f in found]
 
 @tool
 def search_in_pdf(filename: str, keyword: str) -> str:
@@ -588,17 +599,24 @@ if __name__ == "__main__":
                 "2024", "2025", "2026", "who is", "who plays", "is rdj", "is ", "was ", "did ", "does ", "were "
             )
 
-            explicit_file = re.search(r"([\w\-. &()]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_input, flags=re.IGNORECASE)
-            if explicit_file:
-                target_doc = explicit_file.group(1).strip()
+            target_doc = ""
+            for fname in list_study_files():
+                base_no_ext = os.path.splitext(fname)[0].lower()
+                if fname.lower() in lower_q or (len(base_no_ext) > 5 and base_no_ext in lower_q):
+                    target_doc = fname
+                    break
+
+            if target_doc:
                 page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
                 p_start = page_nums[0] if page_nums else 1
                 p_end = page_nums[1] if len(page_nums) > 1 else p_start + 1
                 print(f"{G_DARK}[READING FILE: {target_doc}...]{RESET}")
                 file_content = read_study_file(target_doc, start=p_start, end=p_end)
                 prompt_to_send = (
-                    f"Answer the exact questions in the extracted content from '{target_doc}' below:\n\n"
-                    f"{file_content}\n\n"
+                    f"Here is the full text of '{target_doc}'. Do NOT ask 'What is the first question?'—immediately answer EVERY question, table, and blank inside the document below:\n\n"
+                    f"=== EXTRACTED TEXT FROM '{target_doc}' ===\n"
+                    f"{file_content}\n"
+                    f"=== END OF DOCUMENT ===\n\n"
                     f"User Request: {user_input}"
                 )
 
