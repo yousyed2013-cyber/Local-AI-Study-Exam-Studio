@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime
 from PIL import Image, ImageDraw
 import streamlit as st
+import streamlit.components.v1 as components
 from strands.types.exceptions import MaxTokensReachedException
 from agent import (
     STUDY_FOLDER,
@@ -24,7 +25,7 @@ HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "Hello! How can I help with your studies, F1 stats, or calligraphy today?"}
+    {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, F1 telemetry, or calligraphy grid operations."}
 ]
 
 def format_latex(text: str) -> str:
@@ -70,14 +71,14 @@ def list_all_sessions() -> list[dict]:
 
 def start_new_session(persona: str) -> None:
     st.session_state.session_id = datetime.now().strftime("chat_%Y%m%d_%H%M%S")
-    st.session_state.session_title = "New conversation"
+    st.session_state.session_title = "session_init"
     st.session_state.messages = list(DEFAULT_GREETING)
     st.session_state.agent = create_agent(persona_name=persona, silent_console=True)
 
 def export_markdown(title: str, messages: list[dict]) -> str:
     lines = [f"# {title}\n"]
     for m in messages:
-        role = "**You:**" if m["role"] == "user" else "**Assistant:**"
+        role = "**USER >**" if m["role"] == "user" else "**MAINFRAME >**"
         lines.append(f"{role}\n{m['content']}\n\n---\n")
     return "\n".join(lines)
 
@@ -89,19 +90,19 @@ def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
             async for event in agent.stream_async(prompt):
                 if "data" in event:
                     full_reply += event["data"]
-                    placeholder.markdown(format_latex(full_reply) + "▌")
+                    placeholder.markdown(format_latex(full_reply) + "█")
                 elif "current_tool_use" in event and event["current_tool_use"].get("name"):
                     tool_name = event["current_tool_use"]["name"]
-                    placeholder.markdown(format_latex(full_reply) + f"\n\n*Running `{tool_name}`...*")
+                    placeholder.markdown(format_latex(full_reply) + f"\n\n*[EXECUTING MODULE: `{tool_name}`...]*")
         except MaxTokensReachedException:
-            full_reply += "\n\n*(Reached max response length—type **continue** to keep going.)*"
+            full_reply += "\n\n*[BUFFER LIMIT REACHED — TYPE `continue` TO RESUME]*"
         formatted = format_latex(full_reply)
         placeholder.markdown(formatted)
         return formatted
 
     return asyncio.run(_run())
 
-def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(217, 119, 87)) -> Image.Image:
+def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(0, 255, 65)) -> Image.Image:
     """Draws square grid lines plus column numbers (1, 2...) and row letters (A, B...) onto an image."""
     im = image_obj.convert("RGB").copy()
     w, h = im.size
@@ -128,12 +129,73 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(217, 119, 8
                 draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
     return im
 
-# --- Page Config & Tuned JetBrains Mono Claude-Inspired CSS ---
-st.set_page_config(page_title="Local Study & Calligraphy Studio", page_icon="✨", layout="wide")
+# --- Page Config & Matrix Green Phosphor Terminal CSS ---
+st.set_page_config(page_title="MATRIX // Local Study Terminal", page_icon="🟩", layout="wide")
+
+# Inject animated falling Matrix digital rain canvas into parent document background
+components.html("""
+<script>
+(function() {
+    const parentDoc = window.parent.document;
+    if (parentDoc.getElementById('matrix-rain-canvas')) return;
+
+    const canvas = parentDoc.createElement('canvas');
+    canvas.id = 'matrix-rain-canvas';
+    canvas.style.position = 'fixed';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.width = '100vw';
+    canvas.style.height = '100vh';
+    canvas.style.zIndex = '0';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.opacity = '0.18';
+    parentDoc.body.prepend(canvas);
+
+    const ctx = canvas.getContext('2d');
+    const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZابتثجحخدذرزسشصضطظعغفقكلمنهوي';
+    const fontSize = 15;
+    let columns = 0;
+    let drops = [];
+
+    function resize() {
+        canvas.width = window.parent.innerWidth;
+        canvas.height = window.parent.innerHeight;
+        columns = Math.floor(canvas.width / fontSize);
+        drops = Array(columns).fill(1).map(() => Math.floor(Math.random() * -50));
+    }
+    resize();
+    window.parent.addEventListener('resize', resize);
+
+    function draw() {
+        ctx.fillStyle = 'rgba(5, 8, 5, 0.08)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#00FF41';
+        ctx.font = fontSize + 'px monospace';
+
+        for (let i = 0; i < drops.length; i++) {
+            const text = chars.charAt(Math.floor(Math.random() * chars.length));
+            ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+            if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                drops[i] = 0;
+            }
+            drops[i]++;
+        }
+    }
+    setInterval(draw, 50);
+})();
+</script>
+""", height=0, width=0)
 
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
+
+    /* Make main app containers transparent so falling rain shows behind them */
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background: transparent !important;
+    }
 
     /* Clean up default Streamlit chrome & keep top bar transparent */
     #MainMenu {visibility: hidden;}
@@ -143,119 +205,177 @@ st.markdown("""
     header [data-testid="stToolbar"] {display: none;}
     footer {visibility: hidden;}
 
+    /* Subtle CRT scanline overlay across the screen */
+    .stApp::before {
+        content: " ";
+        display: block;
+        position: fixed;
+        top: 0; left: 0; bottom: 0; right: 0;
+        background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 255, 65, 0.025) 50%);
+        background-size: 100% 4px;
+        z-index: 9999;
+        pointer-events: none;
+    }
+
     html, body, [class*="css"], button, input, textarea, select {
         font-family: 'JetBrains Mono', 'Amiri', monospace !important;
-        letter-spacing: -0.015em;
+        letter-spacing: -0.01em;
     }
 
-    /* Centered reading container with generous top clearance below transparent header */
+    /* Centered terminal viewport with generous top clearance */
     .block-container {
-        max-width: 880px;
+        max-width: 900px;
         padding-top: 3.8rem !important;
         padding-bottom: 6rem;
+        position: relative;
+        z-index: 1;
     }
 
-    /* Studio header */
-    .claude-header {
+    /* Matrix Terminal Header Box */
+    .matrix-header {
+        border: 1px solid #00FF41;
+        background-color: rgba(5, 8, 5, 0.85);
+        box-shadow: 0 0 18px rgba(0, 255, 65, 0.18);
+        border-radius: 4px;
+        padding: 14px 20px;
         text-align: center;
         margin-bottom: 1.4rem;
+        backdrop-filter: blur(2px);
     }
-    .claude-header h1 {
+    .matrix-header h1 {
         font-family: 'JetBrains Mono', monospace;
-        font-weight: 600;
-        font-size: 1.65rem;
+        font-weight: 700;
+        font-size: 1.55rem;
         line-height: 1.3;
-        color: #ECEBE4;
-        letter-spacing: -0.03em;
-        margin-bottom: 0.35rem;
+        color: #00FF41;
+        text-shadow: 0 0 10px rgba(0, 255, 65, 0.65);
+        letter-spacing: 0.04em;
+        margin-bottom: 0.3rem;
+        text-transform: uppercase;
     }
-    .claude-header .sparkle {
-        color: #D97757;
-    }
-    .claude-header p {
-        color: #9A988E;
+    .matrix-header p {
+        color: #008F11;
         font-size: 0.78rem;
         margin: 0;
+        letter-spacing: 0.05em;
     }
 
-    /* Sidebar subtle border & compact text */
+    /* Sidebar terminal border & phosphor styling */
     [data-testid="stSidebar"] {
-        border-right: 1px solid #302F2B;
+        background-color: rgba(7, 13, 7, 0.92) !important;
+        border-right: 1px solid #005A14;
+        z-index: 2;
     }
-    [data-testid="stSidebar"] p, [data-testid="stSidebar"] label {
-        font-size: 0.84rem !important;
+    [data-testid="stSidebar"] p, [data-testid="stSidebar"] label, [data-testid="stSidebar"] span {
+        color: #00FF41 !important;
+        font-size: 0.83rem !important;
     }
 
-    /* Chat messages: tuned monospace size & breathing room */
+    /* Chat messages: dark translucent cards so text stays crisp over rain */
     [data-testid="stChatMessage"] {
-        background-color: transparent;
-        border: none;
-        padding: 0.85rem 0.65rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        background-color: rgba(5, 10, 5, 0.84);
+        border-left: 2px solid #008F11;
+        border-radius: 2px;
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.65rem;
     }
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-        background-color: #2B2A26;
-        border: 1px solid #383631;
-        border-radius: 14px;
-        padding: 0.8rem 1.1rem;
-        margin: 0.45rem 0;
+        background-color: rgba(10, 26, 12, 0.88);
+        border: 1px solid #008F11;
+        border-left: 3px solid #00FF41;
+        border-radius: 4px;
+        padding: 0.85rem 1.1rem;
+        margin: 0.5rem 0;
     }
 
-    /* Body prose inside chat messages */
-    [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {
+    /* Body prose & tables inside chat */
+    [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li, [data-testid="stMarkdownContainer"] p {
         font-size: 0.90rem;
         line-height: 1.65;
-        color: #ECEBE4;
+        color: #B8FFC6;
+    }
+    [data-testid="stChatMessage"] strong, [data-testid="stMarkdownContainer"] strong {
+        color: #00FF41;
+        text-shadow: 0 0 6px rgba(0, 255, 65, 0.35);
     }
 
     /* Code blocks inside chat */
-    [data-testid="stChatMessage"] code {
+    [data-testid="stChatMessage"] code, pre {
+        background-color: #030603 !important;
+        border: 1px solid #005A14 !important;
+        color: #00FF41 !important;
         font-size: 0.84rem;
     }
 
-    /* Minimalist pill tabs */
+    /* Terminal Tabs */
     .stTabs [data-baseweb="tab-list"] {
         justify-content: center;
-        gap: 6px;
-        border-bottom: 1px solid #302F2B;
+        gap: 8px;
+        border-bottom: 1px solid #005A14;
         padding-bottom: 6px;
         margin-bottom: 1.2rem;
     }
     .stTabs [data-baseweb="tab"] {
-        background-color: transparent;
-        border-radius: 8px;
+        background-color: rgba(7, 13, 7, 0.85);
+        border: 1px solid #00440F;
+        border-radius: 3px;
         padding: 6px 14px;
-        font-size: 0.84rem;
-        font-weight: 500;
-        color: #9A988E;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #008F11;
+        text-transform: uppercase;
     }
     .stTabs [aria-selected="true"] {
-        background-color: #2B2A26 !important;
-        color: #ECEBE4 !important;
+        background-color: rgba(0, 255, 65, 0.16) !important;
+        border-color: #00FF41 !important;
+        color: #00FF41 !important;
+        box-shadow: 0 0 10px rgba(0, 255, 65, 0.25);
     }
 
-    /* Refined buttons */
+    /* Sharp Glowing Terminal Buttons */
     .stButton > button, .stDownloadButton > button {
-        border-radius: 8px;
-        font-weight: 500;
+        background-color: rgba(7, 13, 7, 0.9) !important;
+        color: #00FF41 !important;
+        border-radius: 3px !important;
+        font-weight: 600;
         font-size: 0.82rem;
-        padding: 0.4rem 0.75rem;
-        border: 1px solid #3A3832;
-        transition: border-color 0.15s ease, background-color 0.15s ease;
+        padding: 0.45rem 0.8rem;
+        border: 1px solid #008F11 !important;
+        text-transform: uppercase;
+        transition: all 0.15s ease;
     }
-    .stButton > button:hover {
-        border-color: #D97757;
+    .stButton > button:hover, .stDownloadButton > button:hover {
+        border-color: #00FF41 !important;
+        background-color: rgba(0, 255, 65, 0.18) !important;
+        box-shadow: 0 0 12px rgba(0, 255, 65, 0.35);
     }
 
-    /* Center the pinned bottom chat input bar to match the 880px reading column */
+    /* Inputs & Selectboxes */
+    input, textarea, [data-baseweb="select"] > div {
+        background-color: rgba(7, 13, 7, 0.92) !important;
+        border-color: #005A14 !important;
+        color: #00FF41 !important;
+        border-radius: 3px !important;
+    }
+
+    /* Center & style the pinned bottom chat input bar */
+    [data-testid="stBottom"] {
+        background: transparent !important;
+    }
     [data-testid="stBottom"] > div {
-        max-width: 880px;
+        max-width: 900px;
         margin: 0 auto;
     }
+    [data-testid="stChatInput"] {
+        border: 1px solid #00FF41 !important;
+        box-shadow: 0 0 14px rgba(0, 255, 65, 0.25);
+        border-radius: 4px !important;
+        background-color: rgba(5, 8, 5, 0.94) !important;
+    }
 </style>
-<div class="claude-header">
-    <h1><span class="sparkle">✦</span> Study & Calligraphy Studio</h1>
-    <p>Local Llama 3.2 • Strands Agents • LaTeX Math • F1 Live Hub • Grid Tools</p>
+<div class="matrix-header">
+    <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.2 ]</h1>
+    <p>NODE: OLLAMA-LOCAL // STRANDS-SDK // SYMPY-LATEX // F1-TELEMETRY // GRID-OPTICS</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -290,12 +410,12 @@ if "session_id" not in st.session_state:
 
 # --- Sidebar ---
 with st.sidebar:
-    if st.button("✦ New chat", type="primary", use_container_width=True):
+    if st.button("[ + NEW SESSION ]", use_container_width=True):
         start_new_session(st.session_state.persona)
         st.rerun()
 
     st.divider()
-    st.caption("STYLE & PERSONA")
+    st.caption("// ACTIVE PERSONA")
     chosen_persona = st.selectbox(
         "Persona",
         list(PERSONAS.keys()),
@@ -307,10 +427,10 @@ with st.sidebar:
         old_msgs = list(st.session_state.agent.messages)
         st.session_state.agent = create_agent(persona_name=chosen_persona, silent_console=True)
         st.session_state.agent.messages = old_msgs
-        st.toast(f"Switched to {chosen_persona}")
+        st.toast(f"Loaded module: {chosen_persona}")
 
     st.divider()
-    st.caption("RECENTS")
+    st.caption("// MEMORY LOGS")
     new_title = st.text_input("Chat title", value=st.session_state.session_title, label_visibility="collapsed")
     if new_title.strip() and new_title != st.session_state.session_title:
         st.session_state.session_title = new_title.strip()
@@ -330,7 +450,7 @@ with st.sidebar:
 
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("Open", use_container_width=True) and chosen_session["id"] != st.session_state.session_id:
+            if st.button("LOAD", use_container_width=True) and chosen_session["id"] != st.session_state.session_id:
                 st.session_state.session_id = chosen_session["id"]
                 st.session_state.session_title = chosen_session["title"]
                 st.session_state.messages = chosen_session["messages"]
@@ -343,7 +463,7 @@ with st.sidebar:
                     })
                 st.rerun()
         with col2:
-            if st.button("Delete", use_container_width=True):
+            if st.button("PURGE", use_container_width=True):
                 target_path = get_session_path(chosen_session["id"])
                 if os.path.exists(target_path):
                     os.remove(target_path)
@@ -352,7 +472,7 @@ with st.sidebar:
                 st.rerun()
 
     st.download_button(
-        label="Export Markdown (.md)",
+        label="DUMP LOG (.MD)",
         data=export_markdown(st.session_state.session_title, st.session_state.messages),
         file_name=f"{re.sub(r'[^a-zA-Z0-9_-]', '_', st.session_state.session_title)}.md",
         mime="text/markdown",
@@ -360,7 +480,7 @@ with st.sidebar:
     )
 
     st.divider()
-    st.caption("ATTACHMENTS & TOOLS")
+    st.caption("// DATA INGESTION & SYS")
     uploaded_file = st.file_uploader(
         "Upload document or image",
         type=["pdf", "docx", "pptx", "xlsx", "txt", "md", "png", "jpg", "jpeg"],
@@ -371,24 +491,24 @@ with st.sidebar:
         with open(save_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
         st.session_state.active_file = uploaded_file.name
-        st.success(f"Attached `{uploaded_file.name}`")
+        st.success(f"MOUNTED: `{uploaded_file.name}`")
 
-    force_web = st.checkbox("Web search", value=False)
-    if st.button("Organize Downloads", use_container_width=True):
+    force_web = st.checkbox("FORCE NET UPLINK", value=False)
+    if st.button("SORT DOWNLOADS", use_container_width=True):
         st.toast(organize_downloads())
 
 # --- Main Tabs ---
 tab_chat, tab_flash, tab_callig, tab_f1 = st.tabs([
-    "Chat",
-    "Flashcards",
-    "Calligraphy Grid",
-    "F1 Live Hub"
+    "01_TERMINAL",
+    "02_FLASHCARDS",
+    "03_CALLIGRAPHY_GRID",
+    "04_F1_TELEMETRY"
 ])
 
 # ==================== TAB 1: CHAT HISTORY DISPLAY ====================
 with tab_chat:
     for msg in st.session_state.messages:
-        avatar = "✨" if msg["role"] == "assistant" else None
+        avatar = "🟩" if msg["role"] == "assistant" else "👤"
         with st.chat_message(msg["role"], avatar=avatar):
             st.markdown(format_latex(msg["content"]))
 
@@ -398,18 +518,18 @@ with tab_flash:
 
     with col_src:
         study_files = list_study_files()
-        source_mode = st.radio("Source", ["Topic", "File from Downloads"], horizontal=True)
+        source_mode = st.radio("DATA SOURCE", ["Topic", "File from Downloads"], horizontal=True)
         if source_mode == "Topic":
-            topic_input = st.text_input("Topic", placeholder="e.g., Cellular Respiration, Big-O Notation, Quadratic Equations")
+            topic_input = st.text_input("TOPIC", placeholder="e.g., Cellular Respiration, Big-O Notation, Quadratic Equations")
         else:
-            selected_file = st.selectbox("Select file", study_files if study_files else ["No files found"])
-            page_start = st.number_input("Start Page / Slide", min_value=1, value=1)
+            selected_file = st.selectbox("SELECT FILE", study_files if study_files else ["No files found"])
+            page_start = st.number_input("START PAGE / SLIDE", min_value=1, value=1)
 
     with col_num:
-        num_cards = st.slider("Cards", min_value=3, max_value=8, value=5)
+        num_cards = st.slider("CARDS", min_value=3, max_value=8, value=5)
 
-    if st.button("Generate Flashcards", type="primary"):
-        with st.spinner("Generating cards..."):
+    if st.button("COMPILE FLASHCARDS", use_container_width=True):
+        with st.spinner("COMPILING MEMORY DECK..."):
             if source_mode == "Topic" and topic_input.strip():
                 context_text = f"Topic: {topic_input.strip()}"
             elif source_mode == "File from Downloads" and study_files:
@@ -434,7 +554,7 @@ with tab_flash:
                     st.session_state.show_answer = False
                     st.rerun()
                 else:
-                    st.warning("Could not parse cards cleanly—please try again.")
+                    st.warning("PARSE ERROR — RETRY COMPILATION.")
 
     if st.session_state.flashcards:
         st.divider()
@@ -442,25 +562,25 @@ with tab_flash:
         idx = st.session_state.card_idx % len(cards)
         current = cards[idx]
 
-        st.caption(f"Card {idx + 1} of {len(cards)}")
+        st.caption(f"// RECORD {idx + 1} OF {len(cards)}")
         with st.container(border=True):
-            st.markdown(f"#### {current['q']}")
+            st.markdown(f"#### > {current['q']}")
             if st.session_state.show_answer:
                 st.divider()
-                st.markdown(f"**Answer:** {current['a']}")
+                st.markdown(f"**OUTPUT:** {current['a']}")
 
         b1, b2, b3 = st.columns(3)
         with b1:
-            if st.button("Previous", use_container_width=True):
+            if st.button("<< PREV", use_container_width=True):
                 st.session_state.card_idx = (idx - 1) % len(cards)
                 st.session_state.show_answer = False
                 st.rerun()
         with b2:
-            if st.button("Flip Card", type="primary", use_container_width=True):
+            if st.button("[ DECRYPT ANSWER ]", use_container_width=True):
                 st.session_state.show_answer = not st.session_state.show_answer
                 st.rerun()
         with b3:
-            if st.button("Next", use_container_width=True):
+            if st.button("NEXT >>", use_container_width=True):
                 st.session_state.card_idx = (idx + 1) % len(cards)
                 st.session_state.show_answer = False
                 st.rerun()
@@ -468,7 +588,7 @@ with tab_flash:
 # ==================== TAB 3: CALLIGRAPHY GRID ====================
 with tab_callig:
     input_mode = st.radio(
-        "Reference input",
+        "OPTICAL INPUT",
         ["Upload Calligraphy Image", "Enter Dimensions Manually"],
         horizontal=True
     )
@@ -481,26 +601,26 @@ with tab_callig:
         if cal_upload is not None:
             cal_image = Image.open(cal_upload)
             orig_w, orig_h = float(cal_image.width), float(cal_image.height)
-            st.caption(f"Resolution: {int(orig_w)} px × {int(orig_h)} px")
+            st.caption(f"MATRIX RESOLUTION: {int(orig_w)} px × {int(orig_h)} px")
     else:
         dim_c1, dim_c2 = st.columns(2)
         with dim_c1:
-            orig_w = st.number_input("Original Width (cm or units)", min_value=1.0, value=120.0, step=5.0)
+            orig_w = st.number_input("ORIGINAL WIDTH (cm or units)", min_value=1.0, value=120.0, step=5.0)
         with dim_c2:
-            orig_h = st.number_input("Original Height (cm or units)", min_value=1.0, value=80.0, step=5.0)
+            orig_h = st.number_input("ORIGINAL HEIGHT (cm or units)", min_value=1.0, value=80.0, step=5.0)
 
     p_c1, p_c2, p_c3, p_c4 = st.columns(4)
     with p_c1:
-        target_paper = st.selectbox("Paper", ["A3", "A4", "A2", "A1", "A0", "A5"], index=0)
+        target_paper = st.selectbox("PAPER", ["A3", "A4", "A2", "A1", "A0", "A5"], index=0)
     with p_c2:
-        num_cols = st.slider("Columns", min_value=4, max_value=20, value=8)
+        num_cols = st.slider("COLUMNS", min_value=4, max_value=20, value=8)
     with p_c3:
-        margin_val = st.number_input("Margin (mm)", min_value=0.0, max_value=60.0, value=15.0, step=5.0)
+        margin_val = st.number_input("MARGIN (mm)", min_value=0.0, max_value=60.0, value=15.0, step=5.0)
     with p_c4:
-        grid_color_choice = st.selectbox("Grid Color", ["Terracotta", "Red", "Blue", "Black", "White"])
+        grid_color_choice = st.selectbox("GRID COLOR", ["Matrix Green", "Red", "Blue", "Black", "White"])
 
     color_map = {
-        "Terracotta": (217, 119, 87),
+        "Matrix Green": (0, 255, 65),
         "Red": (220, 38, 38),
         "Blue": (37, 99, 235),
         "Black": (20, 20, 20),
@@ -520,16 +640,15 @@ with tab_callig:
 
         if cal_image is not None:
             gridded_preview = draw_labeled_grid(cal_image, int(num_cols), line_color=color_map[grid_color_choice])
-            st.image(gridded_preview, caption="Labeled Reference Grid (A1, A2, B1...)", use_container_width=True)
+            st.image(gridded_preview, caption="LABELED REFERENCE GRID (A1, A2, B1...)", use_container_width=True)
 
             buf = io.BytesIO()
             gridded_preview.save(buf, format="PNG")
             st.download_button(
-                label="Download Gridded Reference (PNG)",
+                label="DOWNLOAD GRIDDED MATRIX (.PNG)",
                 data=buf.getvalue(),
                 file_name=f"calligraphy_grid_{target_paper}_{num_cols}cols.png",
                 mime="image/png",
-                type="primary",
                 use_container_width=True,
             )
 
@@ -537,17 +656,17 @@ with tab_callig:
 with tab_f1:
     f1_c1, f1_c2, f1_c3 = st.columns([2, 2, 1])
     with f1_c1:
-        f1_season = st.selectbox("Season", ["current", "2026", "2025", "2024"], index=0)
+        f1_season = st.selectbox("SEASON", ["current", "2026", "2025", "2024"], index=0)
     with f1_c2:
-        auto_refresh = st.toggle("Auto-refresh every 60s", value=False)
+        auto_refresh = st.toggle("AUTO-SYNC (60s)", value=False)
     with f1_c3:
-        manual_refresh = st.button("Refresh", use_container_width=True)
+        manual_refresh = st.button("SYNC", use_container_width=True)
 
     refresh_interval = 60 if auto_refresh else None
 
     @st.fragment(run_every=refresh_interval)
     def render_f1_dashboard(season_choice: str):
-        sub_drv, sub_con, sub_sch = st.tabs(["Drivers' Championship", "Constructors", "Race Schedule"])
+        sub_drv, sub_con, sub_sch = st.tabs(["DRIVERS", "CONSTRUCTORS", "SCHEDULE"])
 
         with sub_drv:
             st.markdown(get_f1_data(category="drivers", season=season_choice))
@@ -558,23 +677,23 @@ with tab_f1:
         with sub_sch:
             st.markdown(get_f1_data(category="schedule", season=season_choice))
 
-        st.caption(f"Last updated: {datetime.now().strftime('%H:%M:%S')} • Source: Jolpica F1 API")
+        st.caption(f"// TELEMETRY SYNCED: {datetime.now().strftime('%H:%M:%S')} // SOURCE: JOLPICA-F1")
 
     if manual_refresh:
-        st.toast("Refreshing live F1 standings...")
+        st.toast("SYNCING F1 TELEMETRY...")
 
     render_f1_dashboard(f1_season)
 
 # ==================== PINNED BOTTOM CHAT INPUT (OUTSIDE TABS) ====================
-if user_prompt := st.chat_input("Message Studio..."):
-    if st.session_state.session_title == "New conversation":
+if user_prompt := st.chat_input("> Enter command or query..."):
+    if st.session_state.session_title == "session_init":
         st.session_state.session_title = user_prompt[:38].strip() + ("..." if len(user_prompt) > 38 else "")
 
     st.session_state.messages.append({"role": "user", "content": user_prompt})
     auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)
 
     with tab_chat:
-        with st.chat_message("user"):
+        with st.chat_message("user", avatar="👤"):
             st.markdown(user_prompt)
 
     prompt_to_send = user_prompt
@@ -589,7 +708,6 @@ if user_prompt := st.chat_input("Message Studio..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    # 1. Fast direct filename detection (skips slow double LLM tool round-trip)
     explicit_file = re.search(r"([\w\-. ]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_prompt, flags=re.IGNORECASE)
     target_doc = explicit_file.group(1).strip() if explicit_file else (
         st.session_state.active_file if st.session_state.get("active_file") and any(
@@ -601,7 +719,7 @@ if user_prompt := st.chat_input("Message Studio..."):
         page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
         p_start = page_nums[0] if page_nums else 1
         p_end = page_nums[1] if len(page_nums) > 1 else p_start + 1
-        with st.status(f"Reading {target_doc}...", expanded=False):
+        with st.status(f"READING FILE: {target_doc}...", expanded=False):
             file_content = read_study_file(target_doc, start=p_start, end=p_end)
             prompt_to_send = (
                 f"Use the extracted content from '{target_doc}' below to answer concisely:\n\n"
@@ -609,20 +727,18 @@ if user_prompt := st.chat_input("Message Studio..."):
                 f"User Request: {user_prompt}"
             )
 
-    # 2. YouTube transcript auto-fetch
     elif "youtube.com" in user_prompt or "youtu.be/" in user_prompt:
         url_match = re.search(r"https?://\S+", user_prompt)
         if url_match:
-            with st.status("Reading YouTube transcript...", expanded=False):
+            with st.status("EXTRACTING YOUTUBE STREAM...", expanded=False):
                 transcript_data = get_youtube_transcript(url_match.group(0))
                 prompt_to_send = f"{transcript_data}\n\nUser Request: {user_prompt}"
 
-    # 3. Live F1 data auto-fetch
     elif ("f1" in lower_q or "formula 1" in lower_q) and any(k in lower_q for k in ("standing", "standings", "table", "points", "schedule", "calendar", "races")):
         cat = "schedule" if any(k in lower_q for k in ("schedule", "calendar", "races")) else ("constructors" if any(k in lower_q for k in ("constructor", "team")) else "drivers")
         yr_match = re.search(r"\b(202[0-6])\b", lower_q)
         season_arg = yr_match.group(1) if yr_match else "current"
-        with st.status("Fetching live F1 data...", expanded=False):
+        with st.status("FETCHING F1 TELEMETRY...", expanded=False):
             f1_table = get_f1_data(category=cat, season=season_arg)
             prompt_to_send = (
                 f"Present this live Formula 1 data clearly to the user:\n\n"
@@ -630,9 +746,8 @@ if user_prompt := st.chat_input("Message Studio..."):
                 f"User Question: {user_prompt}"
             )
 
-    # 4. Live web search auto-fetch
     elif force_web or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
-        with st.status("Searching the web...", expanded=False):
+        with st.status("QUERYING LIVE NETWORK...", expanded=False):
             live_results = search_web(user_prompt)
             prompt_to_send = (
                 f"Ignore any unrelated earlier topics. Answer ONLY the current question below using these live web search results:\n\n"
@@ -641,7 +756,7 @@ if user_prompt := st.chat_input("Message Studio..."):
             )
 
     with tab_chat:
-        with st.chat_message("assistant", avatar="✨"):
+        with st.chat_message("assistant", avatar="🟩"):
             stream_placeholder = st.empty()
             reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
 

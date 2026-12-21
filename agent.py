@@ -511,37 +511,72 @@ def create_agent(persona_name: str = "🎓 Balanced Study Tutor", silent_console
 # --- Interactive Terminal Loop (Only runs when executing agent.py directly) ---
 
 if __name__ == "__main__":
-    agent = create_agent()
+    # Matrix Phosphor ANSI Colors
+    G_BRIGHT = "\033[92m"
+    G_DARK = "\033[32m"
+    G_BOLD = "\033[1;92m"
+    RESET = "\033[0m"
 
-    print("=" * 68)
-    print(f"Ultimate Local Study, Calligraphy & F1 Assistant (Folder: {STUDY_FOLDER})")
-    print("Tools: Live F1 Standings, Calligraphy Grid, PDF/OCR, YouTube, SymPy Math")
-    print("Commands: '/search <query>' | '/clear' (reset memory) | 'exit'")
-    print("=" * 68)
+    os.system("")  # Enables ANSI colors natively in Windows 10/11 terminals
+    current_persona = "🎓 Balanced Study Tutor"
+    agent = create_agent(persona_name=current_persona)
+    persona_list = list(PERSONAS.keys())
+
+    print(f"{G_BOLD}" + "=" * 72)
+    print("  [ STUDY & CALLIGRAPHY MAINFRAME // CLI v3.2 ]")
+    print(f"  NODE: OLLAMA-LOCAL // DIR: {STUDY_FOLDER}")
+    print(f"  ACTIVE PERSONA: {current_persona}")
+    print("-" * 72)
+    print("  COMMANDS:")
+    print("    /persona              -> Switch AI Persona (Tutor, Calligraphy, F1, etc.)")
+    print("    /f1 [drivers|teams|schedule] -> Instant live F1 standings/calendar")
+    print("    /search <query>       -> Force live DuckDuckGo web search")
+    print("    /clear                -> Reset conversation memory")
+    print("    exit                  -> Terminate session")
+    print("=" * 72 + f"{RESET}")
 
     while True:
         try:
-            user_input = input("\nYou: ").strip()
+            user_input = input(f"\n{G_BOLD}USER > {RESET}").strip()
             if not user_input:
                 continue
 
-            if user_input.lower() in {"exit", "quit", "bye"}:
-                print("Good luck with your studies!")
+            lower_q = user_input.lower()
+
+            if lower_q in {"exit", "quit", "bye"}:
+                print(f"{G_DARK}[DISCONNECTING NEURAL LINK... GOODBYE.]{RESET}")
                 break
 
-            if user_input.lower() == "/clear":
-                agent = create_agent()
-                print("[Memory cleared—started a fresh conversation!]")
+            if lower_q == "/clear":
+                agent = create_agent(persona_name=current_persona)
+                print(f"{G_DARK}[MEMORY PURGED — FRESH SESSION INITIALIZED]{RESET}")
                 continue
 
-            if "youtube.com" in user_input or "youtu.be/" in user_input:
-                url_match = re.search(r"https?://\S+", user_input)
-                if url_match:
-                    print("[Fetching YouTube lecture transcript...]")
-                    transcript_data = get_youtube_transcript(url_match.group(0))
-                    user_input = f"{transcript_data}\n\nUser Request: {user_input}"
+            # Switch Personas interactively
+            if lower_q == "/persona":
+                print(f"\n{G_DARK}// SELECT MODULE:{RESET}")
+                for idx, p_name in enumerate(persona_list, 1):
+                    marker = "*" if p_name == current_persona else " "
+                    print(f"  {G_BRIGHT}[{idx}]{marker} {p_name}{RESET}")
+                choice = input(f"{G_BOLD}ENTER NUMBER (1-{len(persona_list)}) > {RESET}").strip()
+                if choice.isdigit() and 1 <= int(choice) <= len(persona_list):
+                    current_persona = persona_list[int(choice) - 1]
+                    agent = create_agent(persona_name=current_persona)
+                    print(f"{G_BRIGHT}[LOADED MODULE: {current_persona}]{RESET}")
+                else:
+                    print(f"{G_DARK}[INVALID SELECTION — KEEPING {current_persona}]{RESET}")
+                continue
 
-            lower_q = user_input.lower()
+            # Instant F1 telemetry command
+            if lower_q.startswith("/f1"):
+                parts = lower_q.split()
+                sub = parts[1] if len(parts) > 1 else "drivers"
+                cat = "schedule" if "sched" in sub else ("constructors" if "team" in sub or "const" in sub else "drivers")
+                print(f"{G_DARK}[FETCHING LIVE F1 {cat.upper()}...]{RESET}\n")
+                print(f"{G_BRIGHT}{get_f1_data(category=cat, season='current')}{RESET}")
+                continue
+
+            prompt_to_send = user_input
             file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation")
             web_triggers = (
                 "/search ", "news", "latest", "current", "today", "movie", "acting", "actor",
@@ -551,10 +586,33 @@ if __name__ == "__main__":
                 "2024", "2025", "2026", "who is", "who plays", "is rdj", "is ", "was ", "did ", "does ", "were "
             )
 
-            prompt_to_send = user_input
-            if lower_q.startswith("/search ") or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
+            # 1. Fast direct filename detection
+            explicit_file = re.search(r"([\w\-. ]+\.(?:pdf|docx|pptx|xlsx|txt|md|png|jpg|jpeg))", user_input, flags=re.IGNORECASE)
+            if explicit_file:
+                target_doc = explicit_file.group(1).strip()
+                page_nums = [int(n) for n in re.findall(r"\b\d+\b", lower_q)]
+                p_start = page_nums[0] if page_nums else 1
+                p_end = page_nums[1] if len(page_nums) > 1 else p_start + 1
+                print(f"{G_DARK}[READING FILE: {target_doc}...]{RESET}")
+                file_content = read_study_file(target_doc, start=p_start, end=p_end)
+                prompt_to_send = (
+                    f"Use the extracted content from '{target_doc}' below to answer concisely:\n\n"
+                    f"{file_content}\n\n"
+                    f"User Request: {user_input}"
+                )
+
+            # 2. YouTube transcript auto-fetch
+            elif "youtube.com" in user_input or "youtu.be/" in user_input:
+                url_match = re.search(r"https?://\S+", user_input)
+                if url_match:
+                    print(f"{G_DARK}[EXTRACTING YOUTUBE TRANSCRIPT...]{RESET}")
+                    transcript_data = get_youtube_transcript(url_match.group(0))
+                    prompt_to_send = f"{transcript_data}\n\nUser Request: {user_input}"
+
+            # 3. Live web search
+            elif lower_q.startswith("/search ") or (any(w in lower_q for w in web_triggers) and not any(f in lower_q for f in file_words)):
                 clean_query = user_input[8:].strip() if lower_q.startswith("/search ") else user_input
-                print("[Searching live web...]")
+                print(f"{G_DARK}[QUERYING LIVE NETWORK...]{RESET}")
                 live_results = search_web(clean_query)
                 prompt_to_send = (
                     f"Ignore any unrelated earlier topics. Answer ONLY the current question using these live results:\n\n"
@@ -562,13 +620,13 @@ if __name__ == "__main__":
                     f"User Question: {clean_query}"
                 )
 
-            print("\nAI: ", end="")
+            print(f"\n{G_BOLD}MAINFRAME > {G_BRIGHT}", end="")
             try:
                 agent(prompt_to_send)
             except MaxTokensReachedException:
-                print("\n[Note: Reached max response length—type 'continue' if you want the rest.]")
-            print()
+                print(f"\n{G_DARK}[BUFFER LIMIT REACHED — TYPE 'continue' TO RESUME]{RESET}")
+            print(f"{RESET}")
 
         except KeyboardInterrupt:
-            print("\nGood luck with your studies!")
+            print(f"\n{G_DARK}[DISCONNECTING NEURAL LINK... GOODBYE.]{RESET}")
             break
