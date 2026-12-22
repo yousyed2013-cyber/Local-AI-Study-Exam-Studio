@@ -5,6 +5,7 @@ import json
 import asyncio
 from datetime import datetime
 from PIL import Image, ImageDraw
+import chess
 import streamlit as st
 import streamlit.components.v1 as components
 from strands.types.exceptions import MaxTokensReachedException
@@ -23,12 +24,17 @@ from agent import (
     plot_graph,
     plot_data_chart,
 )
+from chess_engine import (
+    evaluate_board,
+    choose_best_move,
+    build_interactive_board_html,
+)
 
 HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, graphs, F1 telemetry, or calligraphy grid operations."}
+    {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, graphs, chess, F1 telemetry, or calligraphy grid operations."}
 ]
 
 def format_latex(text: str) -> str:
@@ -134,6 +140,18 @@ def draw_labeled_grid(image_obj: Image.Image, cols: int, line_color=(0, 255, 65)
             if x < w - 15 and y < h - 15:
                 draw.text((x, y), f"{row_label}{c+1}", fill=line_color)
     return im
+
+def format_chess_pgn(board: chess.Board) -> str:
+    """Formats the move stack into clean numbered chess notation (1. e4 e5 2. Nf3...)."""
+    temp = chess.Board()
+    tokens = []
+    for idx, mv in enumerate(board.move_stack):
+        if idx % 2 == 0:
+            tokens.append(f"{idx // 2 + 1}. {temp.san(mv)}")
+        else:
+            tokens.append(temp.san(mv))
+        temp.push(mv)
+    return " ".join(tokens) if tokens else "*No moves played yet*"
 
 # --- Page Config & Matrix Green Phosphor Terminal CSS ---
 st.set_page_config(
@@ -244,7 +262,7 @@ st.markdown("""
 
     /* Centered terminal viewport with generous top clearance */
     .block-container {
-        max-width: 900px;
+        max-width: 960px;
         padding-top: 3.8rem !important;
         padding-bottom: 6rem;
         position: relative;
@@ -339,8 +357,8 @@ st.markdown("""
         background-color: rgba(7, 13, 7, 0.85);
         border: 1px solid #00440F;
         border-radius: 3px;
-        padding: 6px 12px;
-        font-size: 0.80rem;
+        padding: 6px 10px;
+        font-size: 0.78rem;
         font-weight: 600;
         color: #008F11;
         text-transform: uppercase;
@@ -383,7 +401,7 @@ st.markdown("""
         background: transparent !important;
     }
     [data-testid="stBottom"] > div {
-        max-width: 900px;
+        max-width: 960px;
         margin: 0 auto;
     }
     [data-testid="stChatInput"] {
@@ -394,8 +412,8 @@ st.markdown("""
     }
 </style>
 <div class="matrix-header">
-    <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.2 ]</h1>
-    <p>NODE: OLLAMA-LOCAL // CTX: 8192 // GRAPH-ENGINE // F1-TELEMETRY // GRID-OPTICS</p>
+    <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.3 ]</h1>
+    <p>NODE: OLLAMA-LOCAL // CTX: 8192 // CHESS-ENGINE // GRAPH-PLOTTER // F1-TELEMETRY</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -410,6 +428,12 @@ if "flashcards" not in st.session_state:
     st.session_state.flashcards = []
     st.session_state.card_idx = 0
     st.session_state.show_answer = False
+
+if "chess_board" not in st.session_state:
+    st.session_state.chess_board = chess.Board()
+    st.session_state.chess_color = "white"
+    st.session_state.chess_depth = 2
+    st.session_state.chess_ai_analysis = ""
 
 if "session_id" not in st.session_state:
     existing = list_all_sessions()
@@ -427,6 +451,24 @@ if "session_id" not in st.session_state:
             })
     else:
         start_new_session(st.session_state.persona)
+
+# --- Handle Cursor Chess Moves via Query Params ---
+if "chess_move" in st.query_params:
+    uci_str = st.query_params.get("chess_move", "")
+    st.query_params.clear()
+    board = st.session_state.chess_board
+    try:
+        mv = chess.Move.from_uci(uci_str)
+        if mv in board.legal_moves:
+            board.push(mv)
+            st.session_state.chess_ai_analysis = ""
+            if not board.is_game_over():
+                ai_mv, _ = choose_best_move(board, depth=st.session_state.chess_depth)
+                if ai_mv:
+                    board.push(ai_mv)
+    except Exception:
+        pass
+    st.rerun()
 
 # --- Sidebar ---
 with st.sidebar:
@@ -518,12 +560,13 @@ with st.sidebar:
         st.toast(organize_downloads())
 
 # --- Main Tabs ---
-tab_chat, tab_flash, tab_callig, tab_f1, tab_graph = st.tabs([
+tab_chat, tab_flash, tab_callig, tab_f1, tab_graph, tab_chess = st.tabs([
     "01_TERMINAL",
     "02_FLASHCARDS",
     "03_CALLIGRAPHY_GRID",
     "04_F1_TELEMETRY",
-    "05_GRAPH_PLOTTER"
+    "05_GRAPH_PLOTTER",
+    "06_CHESS_MAINFRAME"
 ])
 
 # ==================== TAB 1: CHAT HISTORY DISPLAY ====================
@@ -803,6 +846,113 @@ with tab_graph:
                     )
             else:
                 st.warning(status_msg)
+
+# ==================== TAB 6: INTERACTIVE CURSOR CHESS MAINFRAME ====================
+with tab_chess:
+    c_top1, c_top2, c_top3, c_top4 = st.columns([1.4, 1.4, 1, 1])
+    with c_top1:
+        chosen_side = st.selectbox(
+            "PLAY AS",
+            ["white", "black"],
+            index=0 if st.session_state.chess_color == "white" else 1,
+            format_func=lambda s: "White (Bottom)" if s == "white" else "Black (Bottom)"
+        )
+    with c_top2:
+        diff_map = {"Novice (Depth 1)": 1, "Tactical (Depth 2)": 2, "Master (Depth 3)": 3}
+        inv_diff = {1: "Novice (Depth 1)", 2: "Tactical (Depth 2)", 3: "Master (Depth 3)"}
+        chosen_diff = st.selectbox(
+            "ENGINE DEPTH",
+            list(diff_map.keys()),
+            index=list(diff_map.keys()).index(inv_diff[st.session_state.chess_depth])
+        )
+        st.session_state.chess_depth = diff_map[chosen_diff]
+    with c_top3:
+        st.write("")
+        if st.button("NEW GAME", use_container_width=True):
+            st.session_state.chess_board = chess.Board()
+            st.session_state.chess_color = chosen_side
+            st.session_state.chess_ai_analysis = ""
+            if chosen_side == "black":
+                ai_mv, _ = choose_best_move(st.session_state.chess_board, depth=st.session_state.chess_depth)
+                if ai_mv:
+                    st.session_state.chess_board.push(ai_mv)
+            st.rerun()
+    with c_top4:
+        st.write("")
+        if st.button("UNDO MOVE", use_container_width=True):
+            b = st.session_state.chess_board
+            if len(b.move_stack) >= 2:
+                b.pop()
+                b.pop()
+            elif len(b.move_stack) == 1:
+                b.pop()
+            st.session_state.chess_ai_analysis = ""
+            st.rerun()
+
+    # If user switches sides mid-game, reset cleanly for that side
+    if chosen_side != st.session_state.chess_color:
+        st.session_state.chess_color = chosen_side
+        st.session_state.chess_board = chess.Board()
+        st.session_state.chess_ai_analysis = ""
+        if chosen_side == "black":
+            ai_mv, _ = choose_best_move(st.session_state.chess_board, depth=st.session_state.chess_depth)
+            if ai_mv:
+                st.session_state.chess_board.push(ai_mv)
+        st.rerun()
+
+    board = st.session_state.chess_board
+    col_board, col_info = st.columns([1.25, 1])
+
+    with col_board:
+        st.caption("// DRAG & DROP OR CLICK PIECE -> TARGET SQUARE")
+        board_html = build_interactive_board_html(
+            board=board,
+            player_color=st.session_state.chess_color,
+            move_count=len(board.move_stack)
+        )
+        components.html(board_html, height=455)
+
+    with col_info:
+        eval_cp = evaluate_board(board) / 100.0
+        eval_str = f"+{eval_cp:.2f}" if eval_cp >= 0 else f"{eval_cp:.2f}"
+
+        if board.is_checkmate():
+            winner = "BLACK" if board.turn == chess.WHITE else "WHITE"
+            status_banner = f"CHECKMATE — {winner} WINS"
+        elif board.is_stalemate():
+            status_banner = "DRAW — STALEMATE"
+        elif board.is_insufficient_material():
+            status_banner = "DRAW — INSUFFICIENT MATERIAL"
+        elif board.is_check():
+            turn_name = "WHITE" if board.turn == chess.WHITE else "BLACK"
+            status_banner = f"CHECK! ({turn_name} TO MOVE)"
+        else:
+            turn_name = "WHITE" if board.turn == chess.WHITE else "BLACK"
+            status_banner = f"{turn_name} TO MOVE"
+
+        st.markdown(f"**STATUS:** `{status_banner}`")
+        st.markdown(f"**ENGINE EVAL:** `{eval_str}` *(+ favors White, - favors Black)*")
+        st.divider()
+
+        st.caption("// PGN MOVE LOG")
+        st.code(format_chess_pgn(board), language="text")
+
+        if st.button("ANALYZE POSITION WITH AI TUTOR", use_container_width=True):
+            with st.spinner("ANALYZING TACTICS..."):
+                coach_agent = create_agent(persona_name="🎓 Balanced Study Tutor", silent_console=True)
+                best_mv, _ = choose_best_move(board, depth=2)
+                best_san = board.san(best_mv) if best_mv else "None"
+                coach_prompt = (
+                    f"Analyze this chess position concisely in 3 bullet points (key threats, piece activity, and plan):\n"
+                    f"- FEN: {board.fen()}\n"
+                    f"- Moves played: {format_chess_pgn(board)}\n"
+                    f"- Engine Eval: {eval_str}\n"
+                    f"- Engine Top Move: {best_san}"
+                )
+                st.session_state.chess_ai_analysis = format_latex(str(coach_agent(coach_prompt)))
+
+        if st.session_state.chess_ai_analysis:
+            st.markdown(st.session_state.chess_ai_analysis)
 
 # ==================== PINNED BOTTOM CHAT INPUT (OUTSIDE TABS) ====================
 if user_prompt := st.chat_input("> Enter command or query..."):

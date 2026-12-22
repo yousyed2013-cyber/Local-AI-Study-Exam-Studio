@@ -13,3 +13,4 @@ sympy
 numpy
 matplotlib
 youtube-transcript-api
+chess
