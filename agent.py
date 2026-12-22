@@ -6,6 +6,10 @@ import platform
 import subprocess
 import urllib.request
 from datetime import datetime
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
 from docx import Document
@@ -20,6 +24,7 @@ from strands.models.ollama import OllamaModel
 from strands.types.exceptions import MaxTokensReachedException
 
 STUDY_FOLDER = os.path.join(os.path.expanduser("~"), "Downloads")
+LATEST_GRAPH_PATH = os.path.join(STUDY_FOLDER, "LATEST_GRAPH.png")
 
 def resolve_path(filename: str) -> str:
     """Resolves a filename inside Downloads (and its study subfolders) or returns an existing path."""
@@ -76,7 +81,7 @@ def unix_ocr(image_path: str) -> str:
             return completed.stdout.strip()
     return "Could not extract text from image with Tesseract."
 
-# --- Web, F1, YouTube & Math Tools ---
+# --- Web, F1, YouTube, Math & Matrix Graphing Tools ---
 
 @tool
 def search_web(query: str) -> str:
@@ -200,6 +205,145 @@ def solve_math(expression: str) -> str:
         return f"Exact Result: {result} (LaTeX: $${latex_res}$$)"
     except Exception as e:
         return f"Math evaluation error: {str(e)}"
+
+@tool
+def plot_graph(
+    expressions: str = "x**2",
+    x_min: float = -10.0,
+    x_max: float = 10.0,
+    title: str = "Matrix Function Plot",
+    x_label: str = "x",
+    y_label: str = "y"
+) -> str:
+    """
+    Plots one or more mathematical equations of x (comma-separated, e.g. 'x**2 - 4, 2*x + 1' or 'sin(x)')
+    and saves a high-resolution Matrix-styled PNG graph to Downloads.
+    """
+    try:
+        x = sp.Symbol("x")
+        expr_list = [e.strip() for e in expressions.split(",") if e.strip()]
+        if not expr_list:
+            return "Please provide at least one mathematical expression in terms of x."
+
+        xs = np.linspace(float(x_min), float(x_max), 500)
+        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+        fig.patch.set_facecolor("#050805")
+        ax.set_facecolor("#070D07")
+
+        colors = ["#00FF41", "#00E5FF", "#FFD600", "#FF4081", "#B388FF"]
+        for idx, raw_expr in enumerate(expr_list):
+            clean = raw_expr.replace("^", "**")
+            if "=" in clean:
+                clean = clean.split("=", 1)[1].strip()
+            sym_expr = sp.sympify(clean)
+            f_num = sp.lambdify(x, sym_expr, modules=["numpy"])
+            ys = f_num(xs)
+            if np.isscalar(ys):
+                ys = np.full_like(xs, float(ys))
+            ax.plot(xs, ys, label=f"y = {raw_expr}", color=colors[idx % len(colors)], linewidth=2.3)
+
+        ax.axhline(0, color="#005A14", linewidth=1.1)
+        ax.axvline(0, color="#005A14", linewidth=1.1)
+        ax.grid(True, color="#003B0D", linestyle="--", linewidth=0.7)
+        ax.set_title(title, color="#00FF41", fontsize=12, fontweight="bold", pad=10)
+        ax.set_xlabel(x_label, color="#00FF41")
+        ax.set_ylabel(y_label, color="#00FF41")
+        ax.tick_params(colors="#00FF41")
+        for spine in ax.spines.values():
+            spine.set_color("#008F11")
+        leg = ax.legend(facecolor="#050805", edgecolor="#008F11")
+        for text in leg.get_texts():
+            text.set_color("#00FF41")
+
+        plt.tight_layout()
+        plt.savefig(LATEST_GRAPH_PATH, facecolor=fig.get_facecolor())
+        plt.close(fig)
+        return f"Function graph plotted for `{expressions}` on `[{x_min}, {x_max}]` and saved to `{LATEST_GRAPH_PATH}`."
+    except Exception as e:
+        return f"Graph plotting error: {str(e)}"
+
+@tool
+def plot_data_chart(
+    chart_type: str = "bar",
+    labels: str = "A, B, C, D",
+    values: str = "10, 25, 15, 30",
+    title: str = "Data Chart",
+    x_label: str = "Category",
+    y_label: str = "Value"
+) -> str:
+    """
+    Generates pictorial charts: 'bar' (vertical bar graph), 'barh' (horizontal bar graph),
+    'line' (line graph with markers), 'scatter' (scatter plot), or 'pie' (pie chart).
+    'labels' and 'values' must be comma-separated strings (e.g. labels='Journey A, Journey B, Journey C', values='5, 10, 13').
+    """
+    try:
+        c_type = chart_type.strip().lower()
+        x_items = [lbl.strip() for lbl in labels.split(",") if lbl.strip()]
+        y_items = [float(val.strip()) for val in values.split(",") if val.strip()]
+
+        if not x_items or len(x_items) != len(y_items):
+            return f"Mismatch: got {len(x_items)} labels and {len(y_items)} values. Make sure both have the same count."
+
+        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+        fig.patch.set_facecolor("#050805")
+        ax.set_facecolor("#070D07")
+
+        palette = ["#00FF41", "#00E5FF", "#FFD600", "#FF4081", "#B388FF", "#69F0AE", "#40C4FF"]
+
+        if c_type in {"bar", "bar graph", "column"}:
+            bars = ax.bar(x_items, y_items, color="#00FF41", edgecolor="#B8FFC6", linewidth=1.2, width=0.55)
+            for bar in bars:
+                h = bar.get_height()
+                ax.text(bar.get_x() + bar.get_width() / 2.0, h, f"{h:g}", ha="center", va="bottom", color="#00FF41", fontsize=9, fontweight="bold")
+
+        elif c_type in {"barh", "horizontal", "horizontal bar"}:
+            bars = ax.barh(x_items, y_items, color="#00FF41", edgecolor="#B8FFC6", linewidth=1.2, height=0.55)
+            for bar in bars:
+                w = bar.get_width()
+                ax.text(w, bar.get_y() + bar.get_height() / 2.0, f" {w:g}", ha="left", va="center", color="#00FF41", fontsize=9, fontweight="bold")
+
+        elif c_type in {"line", "line graph"}:
+            ax.plot(x_items, y_items, color="#00FF41", marker="o", markersize=7, markerfacecolor="#050805", markeredgecolor="#00FF41", markeredgewidth=2, linewidth=2.4)
+            for xi, yi in zip(x_items, y_items):
+                ax.annotate(f"{yi:g}", (xi, yi), textcoords="offset points", xytext=(0, 8), ha="center", color="#00FF41", fontsize=9, fontweight="bold")
+
+        elif c_type in {"scatter", "scatter plot"}:
+            try:
+                num_x = [float(v) for v in x_items]
+                ax.scatter(num_x, y_items, color="#00FF41", s=70, edgecolors="#B8FFC6", linewidths=1.2)
+            except ValueError:
+                ax.scatter(x_items, y_items, color="#00FF41", s=70, edgecolors="#B8FFC6", linewidths=1.2)
+
+        elif c_type in {"pie", "pie chart"}:
+            wedges, texts, autotexts = ax.pie(
+                y_items,
+                labels=x_items,
+                autopct="%1.1f%%",
+                colors=[palette[i % len(palette)] for i in range(len(y_items))],
+                textprops={"color": "#00FF41", "fontsize": 9},
+                wedgeprops={"edgecolor": "#050805", "linewidth": 1.5}
+            )
+            for at in autotexts:
+                at.set_color("#050805")
+                at.set_fontweight("bold")
+        else:
+            return f"Unsupported chart type '{chart_type}'. Choose 'bar', 'barh', 'line', 'scatter', or 'pie'."
+
+        ax.set_title(title, color="#00FF41", fontsize=12, fontweight="bold", pad=12)
+        if c_type not in {"pie", "pie chart"}:
+            ax.grid(True, color="#003B0D", linestyle="--", linewidth=0.7, alpha=0.8)
+            ax.set_xlabel(x_label, color="#00FF41")
+            ax.set_ylabel(y_label, color="#00FF41")
+            ax.tick_params(colors="#00FF41")
+            for spine in ax.spines.values():
+                spine.set_color("#008F11")
+
+        plt.tight_layout()
+        plt.savefig(LATEST_GRAPH_PATH, facecolor=fig.get_facecolor())
+        plt.close(fig)
+        return f"Generated `{c_type}` chart titled '{title}' and saved to `{LATEST_GRAPH_PATH}`."
+    except Exception as e:
+        return f"Chart error: {str(e)}"
 
 # --- Islamic Calligraphy Grid Tool ---
 
@@ -458,7 +602,7 @@ def get_current_time() -> str:
 PERSONAS = {
     "🎓 Balanced Study Tutor": (
         "You are a smart, encouraging study assistant running locally via Ollama. "
-        "Explain concepts clearly with examples. Use your file, math, YouTube, and web tools when relevant."
+        "Explain concepts clearly with examples. Use your file, math, graphing, YouTube, and web tools when relevant."
     ),
     "✒️ Islamic Calligraphy Master": (
         "You are a master calligrapher (Khattat) specializing in Islamic calligraphy (Thuluth, Naskh, Ruq'ah, Diwani, Kufic, Nastaliq). "
@@ -490,6 +634,8 @@ BASE_TOOL_RULES = (
     "\n\nFormatting & Tool Rules:\n"
     "- Whenever writing mathematical formulas, equations, fractions, integrals, exponents, or algebraic steps, "
     "ALWAYS format them using LaTeX: use single dollar signs $...$ for inline math and double dollar signs $$...$$ on separate lines for display equations.\n"
+    "- Use plot_graph when asked to plot mathematical functions or equations of x.\n"
+    "- Use plot_data_chart when asked to create a bar graph, horizontal bar graph, line graph, scatter plot, or pie chart from categories/labels and numbers.\n"
     "- Use get_f1_data when the user asks for F1 driver standings, constructor/team standings, or the Formula 1 race schedule.\n"
     "- Use calculate_calligraphy_grid when asked to scale calligraphy or calculate grid measurements for A0-A5 paper.\n"
     "- Use read_study_file, search_in_pdf, list_study_files, save_notes, or organize_downloads ONLY when the user mentions files or organizing Downloads.\n"
@@ -498,6 +644,8 @@ BASE_TOOL_RULES = (
 )
 
 TOOLS = [
+    plot_graph,
+    plot_data_chart,
     get_f1_data,
     calculate_calligraphy_grid,
     search_web,
@@ -532,7 +680,7 @@ if __name__ == "__main__":
     G_BOLD = "\033[1;92m"
     RESET = "\033[0m"
 
-    os.system("")  # Enables ANSI colors natively in Windows 10/11 terminals
+    os.system("")
     current_persona = "🎓 Balanced Study Tutor"
     agent = create_agent(persona_name=current_persona)
     persona_list = list(PERSONAS.keys())
@@ -590,7 +738,7 @@ if __name__ == "__main__":
                 continue
 
             prompt_to_send = user_input
-            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation")
+            file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "youtube.com", "youtu.be", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation", "plot", "graph", "chart")
             web_triggers = (
                 "/search ", "news", "latest", "current", "today", "movie", "acting", "actor",
                 "release", "cast", "role", "marvel", "avengers", "doomsday",
@@ -637,7 +785,6 @@ if __name__ == "__main__":
                     f"User Question: {clean_query}"
                 )
 
-            # Sliding-window active memory (keeps last 12 turns fast in RAM)
             if len(agent.messages) > 12:
                 agent.messages = agent.messages[-12:]
 

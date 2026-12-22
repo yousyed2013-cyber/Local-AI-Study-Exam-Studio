@@ -10,6 +10,7 @@ import streamlit.components.v1 as components
 from strands.types.exceptions import MaxTokensReachedException
 from agent import (
     STUDY_FOLDER,
+    LATEST_GRAPH_PATH,
     PERSONAS,
     create_agent,
     search_web,
@@ -19,13 +20,15 @@ from agent import (
     list_study_files,
     read_study_file,
     calculate_calligraphy_grid,
+    plot_graph,
+    plot_data_chart,
 )
 
 HISTORY_DIR = "chat_history"
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
 DEFAULT_GREETING = [
-    {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, F1 telemetry, or calligraphy grid operations."}
+    {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, graphs, F1 telemetry, or calligraphy grid operations."}
 ]
 
 def format_latex(text: str) -> str:
@@ -82,10 +85,11 @@ def export_markdown(title: str, messages: list[dict]) -> str:
         lines.append(f"{role}\n{m['content']}\n\n---\n")
     return "\n".join(lines)
 
-def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
-    """Streams Strands async token events live into a Streamlit markdown placeholder with LaTeX formatting."""
+def stream_agent_to_ui(agent, prompt: str, placeholder) -> tuple[str, list[str]]:
+    """Streams Strands async token events live into a Streamlit markdown placeholder and tracks executed tools."""
     async def _run():
         full_reply = ""
+        used_tools = []
         try:
             async for event in agent.stream_async(prompt):
                 if "data" in event:
@@ -93,12 +97,14 @@ def stream_agent_to_ui(agent, prompt: str, placeholder) -> str:
                     placeholder.markdown(format_latex(full_reply) + "█")
                 elif "current_tool_use" in event and event["current_tool_use"].get("name"):
                     tool_name = event["current_tool_use"]["name"]
+                    if tool_name not in used_tools:
+                        used_tools.append(tool_name)
                     placeholder.markdown(format_latex(full_reply) + f"\n\n*[EXECUTING MODULE: `{tool_name}`...]*")
         except MaxTokensReachedException:
             full_reply += "\n\n*[BUFFER LIMIT REACHED — TYPE `continue` TO RESUME]*"
         formatted = format_latex(full_reply)
         placeholder.markdown(formatted)
-        return formatted
+        return formatted, used_tools
 
     return asyncio.run(_run())
 
@@ -324,7 +330,7 @@ st.markdown("""
     /* Terminal Tabs */
     .stTabs [data-baseweb="tab-list"] {
         justify-content: center;
-        gap: 8px;
+        gap: 6px;
         border-bottom: 1px solid #005A14;
         padding-bottom: 6px;
         margin-bottom: 1.2rem;
@@ -333,8 +339,8 @@ st.markdown("""
         background-color: rgba(7, 13, 7, 0.85);
         border: 1px solid #00440F;
         border-radius: 3px;
-        padding: 6px 14px;
-        font-size: 0.82rem;
+        padding: 6px 12px;
+        font-size: 0.80rem;
         font-weight: 600;
         color: #008F11;
         text-transform: uppercase;
@@ -389,7 +395,7 @@ st.markdown("""
 </style>
 <div class="matrix-header">
     <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.2 ]</h1>
-    <p>NODE: OLLAMA-LOCAL // CTX: 8192 // SYMPY-LATEX // F1-TELEMETRY // GRID-OPTICS</p>
+    <p>NODE: OLLAMA-LOCAL // CTX: 8192 // GRAPH-ENGINE // F1-TELEMETRY // GRID-OPTICS</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -512,11 +518,12 @@ with st.sidebar:
         st.toast(organize_downloads())
 
 # --- Main Tabs ---
-tab_chat, tab_flash, tab_callig, tab_f1 = st.tabs([
+tab_chat, tab_flash, tab_callig, tab_f1, tab_graph = st.tabs([
     "01_TERMINAL",
     "02_FLASHCARDS",
     "03_CALLIGRAPHY_GRID",
-    "04_F1_TELEMETRY"
+    "04_F1_TELEMETRY",
+    "05_GRAPH_PLOTTER"
 ])
 
 # ==================== TAB 1: CHAT HISTORY DISPLAY ====================
@@ -705,6 +712,94 @@ with tab_f1:
 
     render_f1_dashboard(f1_season)
 
+# ==================== TAB 5: MATRIX GRAPH & CHART PLOTTER ====================
+with tab_graph:
+    plot_mode = st.radio(
+        "GRAPH ENGINE MODE",
+        ["Pictorial Charts (Bar / Line / Pie / Scatter)", "Math Equation Plotter (f(x))"],
+        horizontal=True
+    )
+
+    if plot_mode == "Pictorial Charts (Bar / Line / Pie / Scatter)":
+        g_c1, g_c2 = st.columns([1, 2])
+        with g_c1:
+            chart_choice = st.selectbox(
+                "CHART TYPE",
+                ["bar", "barh", "line", "scatter", "pie"],
+                format_func=lambda k: {
+                    "bar": "Bar Graph (Vertical)",
+                    "barh": "Horizontal Bar Graph",
+                    "line": "Line Graph",
+                    "scatter": "Scatter Plot",
+                    "pie": "Pie Chart"
+                }[k]
+            )
+        with g_c2:
+            chart_title = st.text_input("CHART TITLE", value="Distance vs Displacement by Journey")
+
+        d_c1, d_c2 = st.columns(2)
+        with d_c1:
+            labels_str = st.text_input("LABELS / CATEGORIES (COMMA-SEPARATED)", value="Journey A, Journey B, Journey C, Journey D")
+            x_axis_lbl = st.text_input("X-AXIS LABEL", value="Journey")
+        with d_c2:
+            values_str = st.text_input("NUMERIC VALUES (COMMA-SEPARATED)", value="5, 10, 13, 10")
+            y_axis_lbl = st.text_input("Y-AXIS LABEL", value="Distance (m)")
+
+        if st.button("RENDER PICTORIAL GRAPH", use_container_width=True):
+            status_msg = plot_data_chart(
+                chart_type=chart_choice,
+                labels=labels_str,
+                values=values_str,
+                title=chart_title,
+                x_label=x_axis_lbl,
+                y_label=y_axis_lbl
+            )
+            if os.path.exists(LATEST_GRAPH_PATH) and "Generated" in status_msg:
+                st.image(LATEST_GRAPH_PATH, use_container_width=True)
+                with open(LATEST_GRAPH_PATH, "rb") as img_f:
+                    st.download_button(
+                        label="DOWNLOAD CHART (.PNG)",
+                        data=img_f.read(),
+                        file_name="matrix_chart.png",
+                        mime="image/png",
+                        use_container_width=True
+                    )
+            else:
+                st.warning(status_msg)
+
+    else:
+        eq_input = st.text_input(
+            "EQUATION(S) IN TERMS OF x (COMMA-SEPARATED FOR MULTIPLE CURVES)",
+            value="x**2 - 4, 2*x + 1"
+        )
+        r_c1, r_c2, r_c3 = st.columns([1, 1, 2])
+        with r_c1:
+            x_min_val = st.number_input("X MIN", value=-6.0, step=1.0)
+        with r_c2:
+            x_max_val = st.number_input("X MAX", value=6.0, step=1.0)
+        with r_c3:
+            fn_title = st.text_input("GRAPH TITLE", value="Quadratic & Linear Intersection")
+
+        if st.button("PLOT EQUATION GRAPH", use_container_width=True):
+            status_msg = plot_graph(
+                expressions=eq_input,
+                x_min=float(x_min_val),
+                x_max=float(x_max_val),
+                title=fn_title
+            )
+            if os.path.exists(LATEST_GRAPH_PATH) and "plotted" in status_msg:
+                st.image(LATEST_GRAPH_PATH, use_container_width=True)
+                with open(LATEST_GRAPH_PATH, "rb") as img_f:
+                    st.download_button(
+                        label="DOWNLOAD FUNCTION GRAPH (.PNG)",
+                        data=img_f.read(),
+                        file_name="matrix_function_plot.png",
+                        mime="image/png",
+                        use_container_width=True
+                    )
+            else:
+                st.warning(status_msg)
+
 # ==================== PINNED BOTTOM CHAT INPUT (OUTSIDE TABS) ====================
 if user_prompt := st.chat_input("> Enter command or query..."):
     if st.session_state.session_title == "session_init":
@@ -719,7 +814,7 @@ if user_prompt := st.chat_input("> Enter command or query..."):
 
     prompt_to_send = user_prompt
     lower_q = user_prompt.lower()
-    file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation")
+    file_words = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".png", ".jpg", "file", "note", "download", "slide", "page", "grid", "calligraphy", "a0", "a1", "a2", "a3", "a4", "a5", "solve", "integrate", "diff", "x**", "equation", "plot", "graph", "chart")
     web_triggers = (
         "news", "latest", "current", "today", "movie", "acting", "actor",
         "release", "cast", "role", "marvel", "avengers", "doomsday",
@@ -729,7 +824,6 @@ if user_prompt := st.chat_input("> Enter command or query..."):
         "is ", "was ", "did ", "does ", "were "
     )
 
-    # Smart fuzzy file resolver: dropdown selection -> exact filename -> token overlap -> sidebar upload
     target_doc = ""
     if pinned_file != "Auto-detect from prompt":
         target_doc = pinned_file
@@ -799,14 +893,15 @@ if user_prompt := st.chat_input("> Enter command or query..."):
                 f"Current Question: {user_prompt}"
             )
 
-    # Automatic sliding-window memory (keeps last 12 turns active so long chats never overflow)
     if len(st.session_state.agent.messages) > 12:
         st.session_state.agent.messages = st.session_state.agent.messages[-12:]
 
     with tab_chat:
         with st.chat_message("assistant", avatar="🟩"):
             stream_placeholder = st.empty()
-            reply_text = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
+            reply_text, used_tools = stream_agent_to_ui(st.session_state.agent, prompt_to_send, stream_placeholder)
+            if any(t in used_tools for t in ("plot_graph", "plot_data_chart")) and os.path.exists(LATEST_GRAPH_PATH):
+                st.image(LATEST_GRAPH_PATH, use_container_width=True)
 
     st.session_state.messages.append({"role": "assistant", "content": reply_text})
     auto_save_session(st.session_state.session_id, st.session_state.session_title, st.session_state.messages)

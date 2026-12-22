@@ -1,10 +1,15 @@
-strands-agents[ollama]
+strands-agents
+strands-agents-tools
+ollama
 streamlit
 pypdf
 python-docx
 python-pptx
 openpyxl
+pillow
 ddgs
 wikipedia
 sympy
+numpy
+matplotlib
 youtube-transcript-api
