@@ -716,11 +716,48 @@ with tab_f1:
 with tab_graph:
     plot_mode = st.radio(
         "GRAPH ENGINE MODE",
-        ["Pictorial Charts (Bar / Line / Pie / Scatter)", "Math Equation Plotter (f(x))"],
+        ["Math Equation Plotter (f(x) + Coordinate Table)", "Pictorial Charts (Bar / Line / Pie / Scatter)"],
         horizontal=True
     )
 
-    if plot_mode == "Pictorial Charts (Bar / Line / Pie / Scatter)":
+    if plot_mode == "Math Equation Plotter (f(x) + Coordinate Table)":
+        eq_input = st.text_input(
+            "EQUATION(S) IN TERMS OF x (COMMA-SEPARATED FOR MULTIPLE CURVES)",
+            value="x**2 - 4, 2*x + 1"
+        )
+        r_c1, r_c2, r_c3, r_c4 = st.columns([1, 1, 1, 2])
+        with r_c1:
+            x_min_val = st.number_input("X MIN", value=-5.0, step=1.0)
+        with r_c2:
+            x_max_val = st.number_input("X MAX", value=5.0, step=1.0)
+        with r_c3:
+            step_val = st.number_input("TABLE STEP", min_value=0.1, value=1.0, step=0.5)
+        with r_c4:
+            fn_title = st.text_input("GRAPH TITLE", value="Quadratic & Linear Intersection")
+
+        if st.button("PLOT EQUATION & COORDINATE TABLE", use_container_width=True):
+            status_msg = plot_graph(
+                expressions=eq_input,
+                x_min=float(x_min_val),
+                x_max=float(x_max_val),
+                step=float(step_val),
+                title=fn_title
+            )
+            if os.path.exists(LATEST_GRAPH_PATH) and "plotted" in status_msg:
+                st.image(LATEST_GRAPH_PATH, use_container_width=True)
+                st.markdown(status_msg)
+                with open(LATEST_GRAPH_PATH, "rb") as img_f:
+                    st.download_button(
+                        label="DOWNLOAD FUNCTION GRAPH (.PNG)",
+                        data=img_f.read(),
+                        file_name="matrix_function_plot.png",
+                        mime="image/png",
+                        use_container_width=True
+                    )
+            else:
+                st.warning(status_msg)
+
+    else:
         g_c1, g_c2 = st.columns([1, 2])
         with g_c1:
             chart_choice = st.selectbox(
@@ -761,39 +798,6 @@ with tab_graph:
                         label="DOWNLOAD CHART (.PNG)",
                         data=img_f.read(),
                         file_name="matrix_chart.png",
-                        mime="image/png",
-                        use_container_width=True
-                    )
-            else:
-                st.warning(status_msg)
-
-    else:
-        eq_input = st.text_input(
-            "EQUATION(S) IN TERMS OF x (COMMA-SEPARATED FOR MULTIPLE CURVES)",
-            value="x**2 - 4, 2*x + 1"
-        )
-        r_c1, r_c2, r_c3 = st.columns([1, 1, 2])
-        with r_c1:
-            x_min_val = st.number_input("X MIN", value=-6.0, step=1.0)
-        with r_c2:
-            x_max_val = st.number_input("X MAX", value=6.0, step=1.0)
-        with r_c3:
-            fn_title = st.text_input("GRAPH TITLE", value="Quadratic & Linear Intersection")
-
-        if st.button("PLOT EQUATION GRAPH", use_container_width=True):
-            status_msg = plot_graph(
-                expressions=eq_input,
-                x_min=float(x_min_val),
-                x_max=float(x_max_val),
-                title=fn_title
-            )
-            if os.path.exists(LATEST_GRAPH_PATH) and "plotted" in status_msg:
-                st.image(LATEST_GRAPH_PATH, use_container_width=True)
-                with open(LATEST_GRAPH_PATH, "rb") as img_f:
-                    st.download_button(
-                        label="DOWNLOAD FUNCTION GRAPH (.PNG)",
-                        data=img_f.read(),
-                        file_name="matrix_function_plot.png",
                         mime="image/png",
                         use_container_width=True
                     )

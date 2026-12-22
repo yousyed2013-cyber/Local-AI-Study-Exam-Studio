@@ -209,15 +209,16 @@ def solve_math(expression: str) -> str:
 @tool
 def plot_graph(
     expressions: str = "x**2",
-    x_min: float = -10.0,
-    x_max: float = 10.0,
+    x_min: float = -5.0,
+    x_max: float = 5.0,
+    step: float = 1.0,
     title: str = "Matrix Function Plot",
     x_label: str = "x",
     y_label: str = "y"
 ) -> str:
     """
-    Plots one or more mathematical equations of x (comma-separated, e.g. 'x**2 - 4, 2*x + 1' or 'sin(x)')
-    and saves a high-resolution Matrix-styled PNG graph to Downloads.
+    Plots one or more mathematical equations of x (comma-separated, e.g. 'x**2 - 4, 2*x + 1')
+    and returns both a Matrix-styled PNG graph in Downloads and a Markdown (x, y) coordinate table.
     """
     try:
         x = sp.Symbol("x")
@@ -231,12 +232,16 @@ def plot_graph(
         ax.set_facecolor("#070D07")
 
         colors = ["#00FF41", "#00E5FF", "#FFD600", "#FF4081", "#B388FF"]
+        parsed_funcs = []
+
         for idx, raw_expr in enumerate(expr_list):
             clean = raw_expr.replace("^", "**")
             if "=" in clean:
                 clean = clean.split("=", 1)[1].strip()
             sym_expr = sp.sympify(clean)
             f_num = sp.lambdify(x, sym_expr, modules=["numpy"])
+            parsed_funcs.append((raw_expr, f_num))
+
             ys = f_num(xs)
             if np.isscalar(ys):
                 ys = np.full_like(xs, float(ys))
@@ -258,7 +263,28 @@ def plot_graph(
         plt.tight_layout()
         plt.savefig(LATEST_GRAPH_PATH, facecolor=fig.get_facecolor())
         plt.close(fig)
-        return f"Function graph plotted for `{expressions}` on `[{x_min}, {x_max}]` and saved to `{LATEST_GRAPH_PATH}`."
+
+        # Build clean (x, y) Coordinate Table (up to 25 rows)
+        safe_step = float(step) if float(step) > 0 else 1.0
+        table_xs = np.arange(float(x_min), float(x_max) + (safe_step * 0.5), safe_step)[:25]
+
+        headers = ["x"] + [f"y ({name})" for name, _ in parsed_funcs]
+        md_lines = [
+            f"### 📊 Coordinate Table (`{expressions}`)\n",
+            "| " + " | ".join(headers) + " |",
+            "| " + " | ".join([":---:"] * len(headers)) + " |",
+        ]
+        for xv in table_xs:
+            row_vals = [f"{xv:g}"]
+            for _, fn in parsed_funcs:
+                try:
+                    yv = float(fn(xv))
+                    row_vals.append("undefined" if not np.isfinite(yv) else f"{yv:.4g}")
+                except Exception:
+                    row_vals.append("undefined")
+            md_lines.append("| " + " | ".join(row_vals) + " |")
+
+        return f"Function graph plotted and saved to `{LATEST_GRAPH_PATH}`.\n\n" + "\n".join(md_lines)
     except Exception as e:
         return f"Graph plotting error: {str(e)}"
 
@@ -634,7 +660,7 @@ BASE_TOOL_RULES = (
     "\n\nFormatting & Tool Rules:\n"
     "- Whenever writing mathematical formulas, equations, fractions, integrals, exponents, or algebraic steps, "
     "ALWAYS format them using LaTeX: use single dollar signs $...$ for inline math and double dollar signs $$...$$ on separate lines for display equations.\n"
-    "- Use plot_graph when asked to plot mathematical functions or equations of x.\n"
+    "- Use plot_graph when asked to plot mathematical functions or equations of x (it also generates an (x, y) coordinate table).\n"
     "- Use plot_data_chart when asked to create a bar graph, horizontal bar graph, line graph, scatter plot, or pie chart from categories/labels and numbers.\n"
     "- Use get_f1_data when the user asks for F1 driver standings, constructor/team standings, or the Formula 1 race schedule.\n"
     "- Use calculate_calligraphy_grid when asked to scale calligraphy or calculate grid measurements for A0-A5 paper.\n"
