@@ -27,7 +27,6 @@ from agent import (
 from chess_engine import (
     evaluate_board,
     choose_best_move,
-    build_interactive_board_html,
 )
 
 HISTORY_DIR = "chat_history"
@@ -36,6 +35,11 @@ os.makedirs(HISTORY_DIR, exist_ok=True)
 DEFAULT_GREETING = [
     {"role": "assistant", "content": "> SYSTEM ONLINE. Neural link established. Ready for study, graphs, chess, F1 telemetry, or calligraphy grid operations."}
 ]
+
+UNICODE_PIECES = {
+    "P": "♙", "N": "♘", "B": "♗", "R": "♖", "Q": "♕", "K": "♔",
+    "p": "♟", "n": "♞", "b": "♝", "r": "♜", "q": "♛", "k": "♚",
+}
 
 def format_latex(text: str) -> str:
     """Converts \\[...\\] and \\(...\\) into $$...$$ and $...$ so Streamlit renders all math cleanly."""
@@ -262,7 +266,7 @@ st.markdown("""
 
     /* Centered terminal viewport with generous top clearance */
     .block-container {
-        max-width: 960px;
+        max-width: 980px;
         padding-top: 3.8rem !important;
         padding-bottom: 6rem;
         position: relative;
@@ -388,6 +392,31 @@ st.markdown("""
         box-shadow: 0 0 12px rgba(0, 255, 65, 0.35);
     }
 
+    /* Native 8x8 Chessboard Square Styling */
+    .chess-grid [data-testid="stHorizontalBlock"] {
+        gap: 2px !important;
+        margin-bottom: 2px !important;
+    }
+    .chess-grid [data-testid="column"] {
+        padding: 0 !important;
+    }
+    .chess-grid .stButton > button {
+        width: 100% !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        padding: 0 !important;
+        font-size: 1.55rem !important;
+        line-height: 1 !important;
+        border-radius: 2px !important;
+        text-transform: none !important;
+    }
+    /* Primary buttons on chess grid = highlighted selected/legal target squares */
+    .chess-grid .stButton > button[kind="primary"] {
+        background-color: rgba(0, 255, 65, 0.28) !important;
+        border: 2px solid #00FF41 !important;
+        box-shadow: 0 0 10px rgba(0, 255, 65, 0.45) !important;
+    }
+
     /* Inputs & Selectboxes */
     input, textarea, [data-baseweb="select"] > div {
         background-color: rgba(7, 13, 7, 0.92) !important;
@@ -401,7 +430,7 @@ st.markdown("""
         background: transparent !important;
     }
     [data-testid="stBottom"] > div {
-        max-width: 960px;
+        max-width: 980px;
         margin: 0 auto;
     }
     [data-testid="stChatInput"] {
@@ -433,6 +462,7 @@ if "chess_board" not in st.session_state:
     st.session_state.chess_board = chess.Board()
     st.session_state.chess_color = "white"
     st.session_state.chess_depth = 2
+    st.session_state.chess_selected_sq = None
     st.session_state.chess_ai_analysis = ""
 
 if "session_id" not in st.session_state:
@@ -451,24 +481,6 @@ if "session_id" not in st.session_state:
             })
     else:
         start_new_session(st.session_state.persona)
-
-# --- Handle Cursor Chess Moves via Query Params ---
-if "chess_move" in st.query_params:
-    uci_str = st.query_params.get("chess_move", "")
-    st.query_params.clear()
-    board = st.session_state.chess_board
-    try:
-        mv = chess.Move.from_uci(uci_str)
-        if mv in board.legal_moves:
-            board.push(mv)
-            st.session_state.chess_ai_analysis = ""
-            if not board.is_game_over():
-                ai_mv, _ = choose_best_move(board, depth=st.session_state.chess_depth)
-                if ai_mv:
-                    board.push(ai_mv)
-    except Exception:
-        pass
-    st.rerun()
 
 # --- Sidebar ---
 with st.sidebar:
@@ -847,7 +859,40 @@ with tab_graph:
             else:
                 st.warning(status_msg)
 
-# ==================== TAB 6: INTERACTIVE CURSOR CHESS MAINFRAME ====================
+# ==================== TAB 6: NATIVE CURSOR-CLICKABLE CHESS MAINFRAME ====================
+def handle_chess_square_click(sq: int):
+    b = st.session_state.chess_board
+    p_bool = chess.WHITE if st.session_state.chess_color == "white" else chess.BLACK
+    if b.is_game_over() or b.turn != p_bool:
+        return
+
+    sel = st.session_state.chess_selected_sq
+    if sel is not None:
+        chosen_move = None
+        for mv in b.legal_moves:
+            if mv.from_square == sel and mv.to_square == sq:
+                chosen_move = mv
+                if mv.promotion == chess.QUEEN:
+                    break
+        if chosen_move is not None:
+            b.push(chosen_move)
+            st.session_state.chess_selected_sq = None
+            st.session_state.chess_ai_analysis = ""
+            if not b.is_game_over():
+                ai_mv, _ = choose_best_move(b, depth=st.session_state.chess_depth)
+                if ai_mv:
+                    b.push(ai_mv)
+            return
+
+    if sel == sq:
+        st.session_state.chess_selected_sq = None
+    else:
+        piece = b.piece_at(sq)
+        if piece is not None and piece.color == p_bool:
+            st.session_state.chess_selected_sq = sq
+        else:
+            st.session_state.chess_selected_sq = None
+
 with tab_chess:
     c_top1, c_top2, c_top3, c_top4 = st.columns([1.4, 1.4, 1, 1])
     with c_top1:
@@ -855,7 +900,7 @@ with tab_chess:
             "PLAY AS",
             ["white", "black"],
             index=0 if st.session_state.chess_color == "white" else 1,
-            format_func=lambda s: "White (Bottom)" if s == "white" else "Black (Bottom)"
+            format_func=lambda s: "Play as White" if s == "white" else "Play as Black"
         )
     with c_top2:
         diff_map = {"Novice (Depth 1)": 1, "Tactical (Depth 2)": 2, "Master (Depth 3)": 3}
@@ -871,6 +916,7 @@ with tab_chess:
         if st.button("NEW GAME", use_container_width=True):
             st.session_state.chess_board = chess.Board()
             st.session_state.chess_color = chosen_side
+            st.session_state.chess_selected_sq = None
             st.session_state.chess_ai_analysis = ""
             if chosen_side == "black":
                 ai_mv, _ = choose_best_move(st.session_state.chess_board, depth=st.session_state.chess_depth)
@@ -886,13 +932,14 @@ with tab_chess:
                 b.pop()
             elif len(b.move_stack) == 1:
                 b.pop()
+            st.session_state.chess_selected_sq = None
             st.session_state.chess_ai_analysis = ""
             st.rerun()
 
-    # If user switches sides mid-game, reset cleanly for that side
     if chosen_side != st.session_state.chess_color:
         st.session_state.chess_color = chosen_side
         st.session_state.chess_board = chess.Board()
+        st.session_state.chess_selected_sq = None
         st.session_state.chess_ai_analysis = ""
         if chosen_side == "black":
             ai_mv, _ = choose_best_move(st.session_state.chess_board, depth=st.session_state.chess_depth)
@@ -901,16 +948,51 @@ with tab_chess:
         st.rerun()
 
     board = st.session_state.chess_board
-    col_board, col_info = st.columns([1.25, 1])
+    sel_sq = st.session_state.chess_selected_sq
+    legal_dests = {mv.to_square for mv in board.legal_moves if mv.from_square == sel_sq} if sel_sq is not None else set()
+    last_mv = board.peek() if board.move_stack else None
+
+    col_board, col_info = st.columns([1.3, 1])
 
     with col_board:
-        st.caption("// DRAG & DROP OR CLICK PIECE -> TARGET SQUARE")
-        board_html = build_interactive_board_html(
-            board=board,
-            player_color=st.session_state.chess_color,
-            move_count=len(board.move_stack)
-        )
-        components.html(board_html, height=455)
+        st.caption("// CLICK YOUR PIECE -> CLICK A GLOWING TARGET SQUARE")
+        st.markdown('<div class="chess-grid">', unsafe_allow_html=True)
+
+        ranks_order = [7, 6, 5, 4, 3, 2, 1, 0] if st.session_state.chess_color == "white" else [0, 1, 2, 3, 4, 5, 6, 7]
+        files_order = [0, 1, 2, 3, 4, 5, 6, 7] if st.session_state.chess_color == "white" else [7, 6, 5, 4, 3, 2, 1, 0]
+
+        for r in ranks_order:
+            cols = st.columns(8)
+            for idx_c, f in enumerate(files_order):
+                sq = chess.square(f, r)
+                piece = board.piece_at(sq)
+                is_light = (f + r) % 2 == 1
+
+                if piece:
+                    glyph = UNICODE_PIECES[piece.symbol()]
+                elif sq in legal_dests:
+                    glyph = "•"
+                else:
+                    glyph = "·" if is_light else " "
+
+                is_highlighted = (
+                    sq == sel_sq
+                    or sq in legal_dests
+                    or (last_mv is not None and sq in (last_mv.from_square, last_mv.to_square))
+                )
+                btn_type = "primary" if is_highlighted else "secondary"
+
+                with cols[idx_c]:
+                    st.button(
+                        glyph,
+                        key=f"sq_{sq}",
+                        type=btn_type,
+                        use_container_width=True,
+                        on_click=handle_chess_square_click,
+                        args=(sq,)
+                    )
+
+        st.markdown("</div>", unsafe_allow_html=True)
 
     with col_info:
         eval_cp = evaluate_board(board) / 100.0

@@ -175,12 +175,18 @@ def choose_best_move(board: chess.Board, depth: int = 2) -> tuple[chess.Move | N
 
 def build_interactive_board_html(board: chess.Board, player_color: str = "white", move_count: int = 0) -> str:
     """
-    Builds a drag-and-drop & click-to-move HTML/JS chessboard styled in Matrix green phosphor.
-    When the user makes a legal move with their cursor, it sends ?chess_move=<uci>&n=<count> to Streamlit.
+    100% self-contained, zero-CDN HTML/CSS/JS Matrix chessboard with drag-and-drop,
+    click-to-move, legal target dots, and native parent DOM Streamlit bridge.
     """
-    fen = board.fen()
+    piece_map = {}
+    for sq, piece in board.piece_map().items():
+        sq_name = chess.square_name(sq)
+        prefix = "w" if piece.color == chess.WHITE else "b"
+        piece_map[sq_name] = prefix + piece.symbol().upper()
+
     legal_ucis = [m.uci() for m in board.legal_moves]
     last_move = board.peek().uci() if board.move_stack else ""
+    check_sq = chess.square_name(board.king(board.turn)) if board.is_check() and board.king(board.turn) is not None else ""
     turn_str = "white" if board.turn == chess.WHITE else "black"
     can_move = (not board.is_game_over()) and (turn_str == player_color)
 
@@ -189,11 +195,11 @@ def build_interactive_board_html(board: chess.Board, player_color: str = "white"
 <html>
 <head>
 <meta charset="utf-8" />
-<link rel="stylesheet" href="https://cloudflare.com" />
 <style>
+  * {{ box-sizing: border-box; user-select: none; }}
   body {{
     margin: 0;
-    padding: 4px;
+    padding: 6px;
     background: transparent;
     display: flex;
     justify-content: center;
@@ -201,112 +207,240 @@ def build_interactive_board_html(board: chess.Board, player_color: str = "white"
     font-family: 'JetBrains Mono', monospace;
   }}
   #board {{
-    width: 430px;
+    display: grid;
+    grid-template-columns: repeat(8, 52px);
+    grid-template-rows: repeat(8, 52px);
     border: 2px solid #00FF41;
-    box-shadow: 0 0 18px rgba(0, 255, 65, 0.28);
+    box-shadow: 0 0 18px rgba(0, 255, 65, 0.30);
     border-radius: 3px;
+    background: #050805;
   }}
-  /* Matrix green phosphor square theme */
-  .white-1e1d7 {{
-    background-color: #18421D !important;
-    color: #00FF41 !important;
+  .sq {{
+    width: 52px;
+    height: 52px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    font-size: 36px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
   }}
-  .black-3c85d {{
-    background-color: #071207 !important;
-    color: #00FF41 !important;
+  .light {{ background-color: #19451E; }}
+  .dark {{ background-color: #071207; }}
+  .last-move {{
+    box-shadow: inset 0 0 0 3px #00FF41;
+    background-color: rgba(0, 255, 65, 0.25) !important;
   }}
-  .highlight-last {{
-    box-shadow: inset 0 0 0 3px #00FF41 !important;
-    background-color: rgba(0, 255, 65, 0.24) !important;
-  }}
-  .highlight-selected {{
+  .selected {{
     box-shadow: inset 0 0 0 3px #FFD600 !important;
+    background-color: rgba(255, 214, 0, 0.20) !important;
+  }}
+  .in-check {{
+    background-color: rgba(255, 40, 40, 0.45) !important;
+    box-shadow: inset 0 0 0 3px #FF3B3B !important;
+  }}
+  .legal-dot::after {{
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(0, 255, 65, 0.65);
+    box-shadow: 0 0 8px #00FF41;
+    position: absolute;
+    pointer-events: none;
+  }}
+  .legal-capture {{
+    box-shadow: inset 0 0 0 3px #00E5FF !important;
+  }}
+  .piece-w {{
+    color: #E8FFF0;
+    text-shadow: 0 0 6px #00FF41, 0 2px 3px #000000;
+  }}
+  .piece-b {{
+    color: #00FF41;
+    text-shadow: 0 0 8px rgba(0, 255, 65, 0.7), 0 2px 3px #000000;
+  }}
+  .coord-rank {{
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    font-size: 9px;
+    color: #00A82B;
+    pointer-events: none;
+  }}
+  .coord-file {{
+    position: absolute;
+    bottom: 1px;
+    right: 3px;
+    font-size: 9px;
+    color: #00A82B;
+    pointer-events: none;
   }}
 </style>
 </head>
 <body>
 <div id="board"></div>
-<script src="https://cloudflare.com"></script>
-<script src="https://cloudflare.com"></script>
 <script>
-  const fen = {json.dumps(fen)};
-  const legalMoves = new Set({json.dumps(legal_ucis)});
+  const pieces = {json.dumps(piece_map)};
+  const legalMoves = {json.dumps(legal_ucis)};
   const playerColor = {json.dumps(player_color)};
   const canMove = {json.dumps(can_move)};
   const lastMove = {json.dumps(last_move)};
+  const checkSq = {json.dumps(check_sq)};
   const moveCount = {move_count};
 
-  let selectedSquare = null;
+  const GLYPHS = {{
+    wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+    bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
+  }};
+
+  const files = playerColor === 'white'
+    ? ['a','b','c','d','e','f','g','h']
+    : ['h','g','f','e','d','c','b','a'];
+  const ranks = playerColor === 'white'
+    ? ['8','7','6','5','4','3','2','1']
+    : ['1','2','3','4','5','6','7','8'];
+
+  let selectedSq = null;
+  let dragFromSq = null;
 
   function submitMove(uci) {{
-    const url = new URL(window.parent.location.href);
-    url.searchParams.set('chess_move', uci);
-    url.searchParams.set('chess_n', String(moveCount + 1));
-    window.parent.location.href = url.toString();
-  }}
-
-  function resolveLegalUci(fromSq, toSq) {{
-    const base = fromSq + toSq;
-    if (legalMoves.has(base)) return base;
-    if (legalMoves.has(base + 'q')) return base + 'q'; // Auto-promote to Queen
-    return null;
-  }}
-
-  function highlightLastMove() {{
-    if (lastMove && lastMove.length >= 4) {{
-      const s1 = lastMove.slice(0, 2);
-      const s2 = lastMove.slice(2, 4);
-      $('#board .square-' + s1).addClass('highlight-last');
-      $('#board .square-' + s2).addClass('highlight-last');
+    const parentDoc = window.parent.document;
+    const input = parentDoc.querySelector('input[aria-label="CHESS_UCI_BRIDGE"]');
+    const btn = Array.from(parentDoc.querySelectorAll('button')).find(
+      b => b.innerText.trim() === 'EXEC_CHESS_MOVE'
+    );
+    if (input && btn) {{
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.parent.HTMLInputElement.prototype, 'value'
+      ).set;
+      nativeSetter.call(input, uci + ':' + Date.now());
+      input.dispatchEvent(new Event('input', {{ bubbles: true }}));
+      setTimeout(() => btn.click(), 40);
     }}
   }}
 
-  const board = Chessboard('board', {{
-    draggable: canMove,
-    position: fen,
-    orientation: playerColor,
-    pieceTheme: 'https://chessboardjs.com{{piece}}.png',
-    onDragStart: function(source, piece) {{
-      if (!canMove) return false;
-      if (playerColor === 'white' && piece.search(/^b/) !== -1) return false;
-      if (playerColor === 'black' && piece.search(/^w/) !== -1) return false;
-    }},
-    onDrop: function(source, target) {{
-      const uci = resolveLegalUci(source, target);
-      if (!uci) return 'snapback';
-      submitMove(uci);
-    }}
-  }});
-
-  highlightLastMove();
-
-  // Also support click-to-move (click piece square -> click destination square)
-  $('#board').on('click', '.square-55d63', function() {{
-    if (!canMove) return;
-    const sq = $(this).attr('data-square');
-    if (!sq) return;
-
-    if (!selectedSquare) {{
-      const pos = board.position();
-      const piece = pos[sq];
-      if (!piece) return;
-      if (playerColor === 'white' && !piece.startsWith('w')) return;
-      if (playerColor === 'black' && !piece.startsWith('b')) return;
-      selectedSquare = sq;
-      $('#board .square-55d63').removeClass('highlight-selected');
-      $(this).addClass('highlight-selected');
-    }} else if (selectedSquare === sq) {{
-      selectedSquare = null;
-      $('#board .square-55d63').removeClass('highlight-selected');
-    }} else {{
-      const uci = resolveLegalUci(selectedSquare, sq);
-      selectedSquare = null;
-      $('#board .square-55d63').removeClass('highlight-selected');
-      if (uci) {{
-        submitMove(uci);
+  function getLegalTargets(fromSq) {{
+    const targets = new Map();
+    for (const uci of legalMoves) {{
+      if (uci.startsWith(fromSq)) {{
+        const toSq = uci.slice(2, 4);
+        if (!targets.has(toSq) || uci.endsWith('q')) {{
+          targets.set(toSq, uci);
+        }}
       }}
     }}
-  }});
+    return targets;
+  }}
+
+  function isOwnPiece(sq) {{
+    const p = pieces[sq];
+    if (!p) return false;
+    return (playerColor === 'white' && p.startsWith('w')) ||
+           (playerColor === 'black' && p.startsWith('b'));
+  }}
+
+  function renderBoard() {{
+    const boardEl = document.getElementById('board');
+    boardEl.innerHTML = '';
+    const legalTargets = selectedSq ? getLegalTargets(selectedSq) : new Map();
+
+    for (let r = 0; r < 8; r++) {{
+      for (let c = 0; c < 8; c++) {{
+        const sqName = files[c] + ranks[r];
+        const fileIdx = 'abcdefgh'.indexOf(files[c]);
+        const rankIdx = parseInt(ranks[r], 10) - 1;
+        const isLight = (fileIdx + rankIdx) % 2 === 1;
+
+        const sqEl = document.createElement('div');
+        sqEl.className = 'sq ' + (isLight ? 'light' : 'dark');
+        sqEl.dataset.sq = sqName;
+
+        if (lastMove && (lastMove.slice(0, 2) === sqName || lastMove.slice(2, 4) === sqName)) {{
+          sqEl.classList.add('last-move');
+        }}
+        if (checkSq === sqName) {{
+          sqEl.classList.add('in-check');
+        }}
+        if (selectedSq === sqName) {{
+          sqEl.classList.add('selected');
+        }}
+        if (legalTargets.has(sqName)) {{
+          if (pieces[sqName]) {{
+            sqEl.classList.add('legal-capture');
+          }} else {{
+            sqEl.classList.add('legal-dot');
+          }}
+        }}
+
+        if (c === 0) {{
+          const rLbl = document.createElement('span');
+          rLbl.className = 'coord-rank';
+          rLbl.textContent = ranks[r];
+          sqEl.appendChild(rLbl);
+        }}
+        if (r === 7) {{
+          const fLbl = document.createElement('span');
+          fLbl.className = 'coord-file';
+          fLbl.textContent = files[c];
+          sqEl.appendChild(fLbl);
+        }}
+
+        const pCode = pieces[sqName];
+        if (pCode) {{
+          const span = document.createElement('span');
+          span.textContent = GLYPHS[pCode];
+          span.className = pCode.startsWith('w') ? 'piece-w' : 'piece-b';
+          if (canMove && isOwnPiece(sqName)) {{
+            span.draggable = true;
+            span.addEventListener('dragstart', (e) => {{
+              e.dataTransfer.setData('text/plain', sqName);
+              dragFromSq = sqName;
+              selectedSq = sqName;
+            }});
+          }}
+          sqEl.appendChild(span);
+        }}
+
+        sqEl.addEventListener('dragover', (e) => e.preventDefault());
+        sqEl.addEventListener('drop', (e) => {{
+          e.preventDefault();
+          const fromSq = e.dataTransfer.getData('text/plain') || dragFromSq;
+          if (!canMove || !fromSq) return;
+          const targets = getLegalTargets(fromSq);
+          const uci = targets.get(sqName);
+          dragFromSq = null;
+          selectedSq = null;
+          if (uci) submitMove(uci);
+          else renderBoard();
+        }});
+
+        sqEl.addEventListener('click', () => {{
+          if (!canMove) return;
+          if (selectedSq && legalTargets.has(sqName)) {{
+            const uci = legalTargets.get(sqName);
+            selectedSq = null;
+            submitMove(uci);
+            return;
+          }}
+          if (selectedSq === sqName) {{
+            selectedSq = null;
+          }} else if (isOwnPiece(sqName)) {{
+            selectedSq = sqName;
+          }} else {{
+            selectedSq = null;
+          }}
+          renderBoard();
+        }});
+
+        boardEl.appendChild(sqEl);
+      }}
+    }}
+  }}
+
+  renderBoard();
 </script>
 </body>
 </html>
