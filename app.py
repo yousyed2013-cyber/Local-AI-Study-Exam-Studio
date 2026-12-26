@@ -441,7 +441,7 @@ st.markdown("""
     }
 </style>
 <div class="matrix-header">
-    <h1>[ STUDY & CALLIGRAPHY MAINFRAME // v3.3 ]</h1>
+    <h1>[ LOCAL AI CHATBOT // v3.3 ]</h1>
     <p>NODE: OLLAMA-LOCAL // CTX: 8192 // CHESS-ENGINE // GRAPH-PLOTTER // F1-TELEMETRY</p>
 </div>
 """, unsafe_allow_html=True)
